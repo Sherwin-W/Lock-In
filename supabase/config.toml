@@ -1,0 +1,21 @@
+# Local Supabase stack (`npx supabase start`). Only settings that differ from
+# the CLI defaults are listed; run `npx supabase init` in a scratch folder to
+# see the full reference file.
+project_id = "habit-league"
+
+[api]
+port = 54321
+schemas = ["public"]
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+
+[auth.email]
+enable_signup = true
+# Local dev: sign up and play immediately, no confirmation email.
+enable_confirmations = false

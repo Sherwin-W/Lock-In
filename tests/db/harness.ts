@@ -1,39 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-
-// Minimal stand-in for the parts of Supabase the migrations rely on
-// (auth.users, auth.uid(), the anon/authenticated roles). Real Supabase
-// provides these; see README for running the same migrations there.
-const SHIM = `
-  create role anon nologin;
-  create role authenticated nologin;
-  create schema auth;
-  create table auth.users (
-    id uuid primary key default gen_random_uuid(),
-    email text,
-    raw_user_meta_data jsonb not null default '{}'
-  );
-  create function auth.uid() returns uuid language sql stable as $$
-    select coalesce(
-      nullif(current_setting('request.jwt.claim.sub', true), ''),
-      (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
-    )::uuid
-  $$;
-  grant usage on schema auth to anon, authenticated;
-  grant usage on schema public to anon, authenticated;
-  grant execute on function auth.uid() to anon, authenticated;
-`;
-
-export async function createDb(): Promise<PGlite> {
-  const db = new PGlite();
-  await db.exec(SHIM);
-  const dir = join(process.cwd(), "supabase", "migrations");
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(join(dir, file), "utf8"));
-  }
-  return db;
-}
+import type { PGlite } from "@electric-sql/pglite";
+export { createDb } from "../../src/lib/local/database";
 
 export async function addUser(db: PGlite, email: string, displayName?: string) {
   const meta = displayName ? { display_name: displayName } : {};

@@ -6,6 +6,23 @@ Stack: Next.js 15 (App Router, TypeScript) · Tailwind 4 · Supabase Auth + Post
 
 ## Quick start
 
+### Without Supabase or Docker
+
+Install dependencies first (`next: command not found` means they are missing), then start the local test backend:
+
+```bash
+npm ci
+npm run dev:local                   # http://localhost:3000
+```
+
+Open the app, choose **New here? Create an account**, and use a made-up email and a password of at least 8 characters. Create a league, check off habits, and try the invite link in a private window with a second account. No environment file or Supabase keys are needed. Use the same hostname in both windows so the sessions and invite links behave consistently.
+
+This development-only mode runs the actual SQL migrations and row-level security rules in embedded Postgres (PGlite). Local accounts and data persist in the gitignored `.local-data/` folder across server restarts. No email is sent, and Supabase Auth, email confirmation, and its HTTP API are not exercised. For a fresh start, stop the server, delete `.local-data/`, and restart. Run only one local dev server against this folder at a time.
+
+To use plain `npm run dev` in this mode, add `LOCAL_DEMO=true` to `.env.local`. To switch to Supabase, set it to `false`, configure the Supabase variables below, and use `npm run dev`. Local test mode is disabled in production even if the flag is set.
+
+### With Supabase
+
 Prerequisites: Node 20+ (developed on 25), npm, Docker Desktop (for the local Supabase stack).
 
 ```bash
@@ -22,6 +39,7 @@ Put the `API URL` and `anon key` printed by `supabase start` into `.env.local`. 
 
 | Variable | Purpose |
 | --- | --- |
+| `LOCAL_DEMO` | Set to `true` for development without Supabase; ignored in production |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase API URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Anon/publishable key (safe for the browser; RLS protects data). **Never** put a service-role key in this app. |
 | `NEXT_PUBLIC_SITE_URL` | Public origin, used for invite links and auth redirects |
@@ -31,6 +49,7 @@ Put the `API URL` and `anon key` printed by `supabase start` into `.env.local`. 
 
 | Command | What it does |
 | --- | --- |
+| `npm run dev:local` | Local test app with embedded Postgres; no Docker or Supabase required |
 | `npm run lint` | ESLint (Next core-web-vitals + TypeScript) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Vitest: DB rules/RLS tests + unit tests |
@@ -39,7 +58,7 @@ Put the `API URL` and `anon key` printed by `supabase start` into `.env.local`. 
 
 ## Two-account smoke test
 
-Needs the local stack and `npm run dev`. Use two browser profiles (or one normal + one private window) so sessions don't collide.
+Use `npm run dev:local`, or the local Supabase stack with `npm run dev`. Use two browser profiles (or one normal + one private window) so sessions don't collide.
 
 1. **Window A**: open `/login` → *Create an account* as `alice@example.com`, display name "Alice". On the home page create a league "Test", keep the default time zone, pick 2–3 habits.
 2. On the league page copy the invite link from **Invite friends**.

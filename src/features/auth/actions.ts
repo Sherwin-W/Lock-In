@@ -44,7 +44,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
     },
   });
   if (error) return { error: error.message };
-  if (!data.session) {
+  if (!data?.session) {
     return { notice: "Check your email to confirm your account, then sign in." };
   }
   redirect(next);

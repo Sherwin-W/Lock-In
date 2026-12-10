@@ -8,7 +8,7 @@ export function JoinButton({ token }: { token: string }) {
   return (
     <form action={action} className="space-y-3">
       {state.error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="form-error">
           {state.error}
         </p>
       )}

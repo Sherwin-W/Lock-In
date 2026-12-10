@@ -3,6 +3,11 @@ export type ActionResult<T = undefined> =
   | { ok: false; error: string };
 
 const MESSAGES: Record<string, string> = {
+  invalid_recipient: "Choose a friend in this league to cheer on.",
+  invalid_plan_time: "Choose a time in the next 7 days, using your league’s time zone.",
+  plan_exists: "Your league already has a plan. Join it, or ask its creator to cancel it first.",
+  plan_unavailable: "This plan has ended or been cancelled. Refresh to see what’s next.",
+  not_plan_creator: "Only the person who made this plan can cancel it.",
   not_authenticated: "Please sign in again.",
   not_a_member: "You're not a member of this league.",
   not_league_owner: "Only the league creator can do that.",

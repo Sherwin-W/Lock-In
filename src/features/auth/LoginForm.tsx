@@ -35,12 +35,12 @@ export function LoginForm({ next }: { next: string }) {
         />
       </label>
       {state.error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="form-error">
           {state.error}
         </p>
       )}
       {state.notice && (
-        <p role="status" className="text-sm text-lime-300">
+        <p role="status" className="form-success">
           {state.notice}
         </p>
       )}
@@ -50,7 +50,7 @@ export function LoginForm({ next }: { next: string }) {
       <button
         type="button"
         onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-        className="w-full text-center text-sm text-slate-300 underline-offset-4 hover:underline"
+        className="w-full text-center text-sm text-[#756f80] underline-offset-4 hover:underline"
       >
         {mode === "signin" ? "New here? Create an account" : "Have an account? Sign in"}
       </button>

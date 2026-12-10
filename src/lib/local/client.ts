@@ -1,0 +1,233 @@
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { join } from "node:path";
+import type { PGlite, Transaction } from "@electric-sql/pglite";
+import { cookies } from "next/headers";
+import { createDb } from "./database";
+import { isLocalMode, LOCAL_SESSION_COOKIE } from "./mode";
+
+const globals = globalThis as typeof globalThis & { localLeagueDb?: Promise<PGlite> };
+
+export async function initializeLocalDb(dataDir?: string) {
+  const db = await createDb(dataDir);
+  await db.exec(`
+    create table if not exists auth.local_credentials (
+      user_id uuid primary key references auth.users(id),
+      email text unique not null,
+      salt text not null,
+      password_hash text not null
+    );
+    create table if not exists auth.local_sessions (
+      token text primary key,
+      user_id uuid not null references auth.users(id),
+      expires_at timestamptz not null default now() + interval '7 days'
+    );
+  `);
+  return db;
+}
+
+type CookieStore = {
+  get(name: string): { value: string } | undefined;
+  set(name: string, value: string, options: { httpOnly: boolean; sameSite: "lax"; path: string; maxAge: number }): unknown;
+  delete(name: string): unknown;
+};
+type LocalUser = { id: string; email: string };
+type Result<T> = { data: T | null; error: { message: string } | null };
+
+async function result<T>(work: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return { data: await work(), error: null };
+  } catch (error) {
+    return { data: null, error: { message: error instanceof Error ? error.message : String(error) } };
+  }
+}
+
+// The app uses this small subset of the Supabase query API. SQL still runs with
+// its authenticated role and actual RLS policies, never as the database owner.
+// These tables expose only text/UUID/timestamp columns to the UI.
+type LocalRow = Record<string, string | null>;
+const TABLES = new Set(["leagues", "profiles", "league_invites"]);
+type Run = <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
+
+function identifier(value: string) {
+  if (!/^[a-z_][a-z_0-9]*$/.test(value)) throw new Error("Invalid SQL identifier");
+  return `"${value}"`;
+}
+
+class LocalQuery<T> implements PromiseLike<Result<T[]>> {
+  private columns = "*";
+  private filters: string[] = [];
+  private values: unknown[] = [];
+  private ordering = "";
+  private count = "";
+  private changes?: Record<string, unknown>;
+
+  constructor(private table: string, private run: Run) {}
+  select(columns: string) {
+    this.columns = columns.split(",").map((c) => identifier(c.trim())).join(", ");
+    return this;
+  }
+  eq(column: string, value: unknown) {
+    this.values.push(value);
+    this.filters.push(`${identifier(column)} = $${this.values.length}`);
+    return this;
+  }
+  is(column: string, value: null) {
+    if (value !== null) throw new Error("Only IS NULL is supported locally");
+    this.filters.push(`${identifier(column)} is null`);
+    return this;
+  }
+  order(column: string, options: { ascending: boolean }) {
+    this.ordering = ` order by ${identifier(column)} ${options.ascending ? "asc" : "desc"}`;
+    return this;
+  }
+  limit(count: number) {
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid limit");
+    this.count = ` limit ${count}`;
+    return this;
+  }
+  update(changes: Record<string, unknown>) {
+    this.changes = changes;
+    return this;
+  }
+  private execute() {
+    return result(() => this.run(async (tx) => {
+      const values = [...this.values];
+      const where = this.filters.length ? ` where ${this.filters.join(" and ")}` : "";
+      let sql = `select ${this.columns} from public.${identifier(this.table)}${where}${this.ordering}${this.count}`;
+      if (this.changes) {
+        const assignments = Object.entries(this.changes).map(([key, value]) => {
+          values.push(value);
+          return `${identifier(key)} = $${values.length}`;
+        });
+        sql = `update public.${identifier(this.table)} set ${assignments.join(", ")}${where}`;
+      }
+      return (await tx.query<T>(sql, values)).rows;
+    }));
+  }
+  async maybeSingle(): Promise<Result<T>> {
+    const response = await this.execute();
+    return { ...response, data: response.data?.[0] ?? null };
+  }
+  then<A = Result<T[]>, B = never>(
+    fulfilled?: ((value: Result<T[]>) => A | PromiseLike<A>) | null,
+    rejected?: ((reason: unknown) => B | PromiseLike<B>) | null,
+  ): PromiseLike<A | B> {
+    return this.execute().then(fulfilled, rejected);
+  }
+}
+
+const procedures: Record<string, { args: string[]; rows?: boolean }> = {
+  create_league: { args: ["p_name", "p_time_zone", "p_habits"] },
+  preview_invite: { args: ["p_token"], rows: true },
+  join_league: { args: ["p_token"] },
+  rotate_invite: { args: ["p_league_id"] },
+  league_today: { args: ["p_league_id"] },
+  league_standings: { args: ["p_league_id"] },
+  league_week: { args: ["p_league_id"] },
+  league_snapshot: { args: ["p_league_id"] },
+  set_checkin_snapshot: { args: ["p_league_id", "p_habit_id", "p_completed"] },
+  league_social: { args: ["p_league_id"] },
+  send_cheer: { args: ["p_league_id", "p_recipient_id"] },
+  make_plan: { args: ["p_league_id", "p_habit_id", "p_local_time"] },
+  respond_to_plan: { args: ["p_plan_id", "p_join"] },
+  cancel_plan: { args: ["p_plan_id"] },
+  set_checkin: { args: ["p_league_id", "p_habit_id", "p_completed"] },
+};
+
+export async function localClient(db: PGlite, store: CookieStore) {
+  let token = store.get(LOCAL_SESSION_COOKIE)?.value;
+  let user: LocalUser | null = token ? (await db.query<LocalUser>(
+    `select u.id, u.email from auth.users u join auth.local_sessions s on s.user_id = u.id
+     where s.token = $1 and s.expires_at > now()`, [token],
+  )).rows[0] ?? null : null;
+
+  // Transactions serialize concurrent requests and scope the identity to the
+  // transaction, so one browser's session cannot leak into another request.
+  const run: Run = (work) => db.transaction(async (tx) => {
+    await tx.exec(`set local role ${user ? "authenticated" : "anon"}`);
+    await tx.query("select set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify(user ? { sub: user.id, role: "authenticated" } : {}),
+    ]);
+    return work(tx);
+  });
+
+  async function startSession(account: LocalUser) {
+    const session = randomBytes(32).toString("hex");
+    await db.query("insert into auth.local_sessions(token, user_id) values ($1, $2)", [session, account.id]);
+    store.set(LOCAL_SESSION_COOKIE, session, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 604800 });
+    token = session;
+    user = account;
+    return { user: account, session: { access_token: session } };
+  }
+
+  return {
+    auth: {
+      async getUser() { return { data: { user }, error: null }; },
+      async signUp(input: { email: string; password: string; options: { data: { display_name: string }; emailRedirectTo?: string } }) {
+        return result(async () => {
+          const email = input.email.trim().toLowerCase();
+          const salt = randomBytes(16).toString("hex");
+          const hash = scryptSync(input.password, salt, 64).toString("hex");
+          const account = await db.transaction(async (tx) => {
+            if ((await tx.query("select 1 from auth.local_credentials where email = $1", [email])).rows.length) {
+              throw new Error("An account with this email already exists locally.");
+            }
+            const { rows } = await tx.query<LocalUser>(
+              "insert into auth.users(email, raw_user_meta_data) values ($1, $2) returning id, email",
+              [email, JSON.stringify(input.options.data)],
+            );
+            await tx.query("insert into auth.local_credentials values ($1, $2, $3, $4)", [rows[0].id, email, salt, hash]);
+            return rows[0];
+          });
+          return startSession(account);
+        });
+      },
+      async signInWithPassword(input: { email: string; password: string }) {
+        return result(async () => {
+          const { rows } = await db.query<{ user_id: string; email: string; salt: string; password_hash: string }>(
+            "select * from auth.local_credentials where email = $1", [input.email.trim().toLowerCase()],
+          );
+          const account = rows[0];
+          if (!account || !timingSafeEqual(scryptSync(input.password, account.salt, 64), Buffer.from(account.password_hash, "hex"))) {
+            throw new Error("Email or password is incorrect.");
+          }
+          return startSession({ id: account.user_id, email: account.email });
+        });
+      },
+      async signOut() {
+        if (token) await db.query("delete from auth.local_sessions where token = $1", [token]);
+        store.delete(LOCAL_SESSION_COOKIE);
+        user = null;
+        return { error: null };
+      },
+      async exchangeCodeForSession(code: string) {
+        void code;
+        return { error: { message: "Email confirmation is unavailable in local test mode." } };
+      },
+    },
+    from(table: string) {
+      if (!TABLES.has(table)) throw new Error("Unsupported local table");
+      return new LocalQuery<LocalRow>(table, run);
+    },
+    async rpc(name: string, args: Record<string, unknown>) {
+      return result(() => run(async (tx) => {
+        const procedure = procedures[name];
+        if (!procedure) throw new Error("Unsupported local procedure");
+        const values = procedure.args.map((key) => args[key]);
+        const call = `public.${identifier(name)}(${values.map((_, i) => `$${i + 1}`).join(", ")})`;
+        const { rows } = await tx.query<{ value: unknown }>(procedure.rows ? `select * from ${call}` : `select ${call} as value`, values);
+        return procedure.rows ? rows : rows[0].value;
+      }));
+    },
+  };
+}
+
+export async function getLocalDb() {
+  if (!isLocalMode()) throw new Error("Local test mode is only available during development.");
+  globals.localLeagueDb ??= initializeLocalDb(join(process.cwd(), ".local-data"));
+  return globals.localLeagueDb;
+}
+
+export async function createLocalClient() {
+  return localClient(await getLocalDb(), await cookies());
+}

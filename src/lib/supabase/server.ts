@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { isLocalMode } from "@/lib/local/mode";
 
 export function supabaseEnv() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -14,6 +15,10 @@ export function supabaseEnv() {
 
 /** Per-request client acting as the signed-in user (anon key + session cookie). */
 export async function createClient() {
+  if (isLocalMode()) {
+    const { createLocalClient } = await import("@/lib/local/client");
+    return createLocalClient();
+  }
   const store = await cookies();
   const { url, key } = supabaseEnv();
   return createServerClient(url, key, {

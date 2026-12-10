@@ -9,3 +9,7 @@ next-env.d.ts
 supabase/.temp/
 supabase/.branches/
 .vercel/
+.local-data/
+artifacts/
+playwright-report/
+test-results/

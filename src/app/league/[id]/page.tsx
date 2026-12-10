@@ -6,6 +6,9 @@ import type { TodayState } from "@/features/checkin/types";
 import { Standings } from "@/features/leaderboard/Standings";
 import type { StandingsState } from "@/features/leaderboard/types";
 import { InviteCard } from "@/features/league/InviteCard";
+import { ProofFeed } from "@/features/review/ProofFeed";
+import type { FeedItem } from "@/features/review/types";
+import { signProofUrls } from "@/lib/proofs";
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +28,14 @@ export default async function LeaguePage({ params }: { params: Promise<{ id: str
     .maybeSingle();
   if (!league) notFound();
 
-  const [today, standings] = await Promise.all([
+  const [today, standings, feed] = await Promise.all([
     supabase.rpc("league_today", { p_league_id: id }),
     supabase.rpc("league_standings", { p_league_id: id }),
+    supabase.rpc("league_feed", { p_league_id: id }),
   ]);
-  if (today.error || standings.error) notFound();
+  if (today.error || standings.error || feed.error) notFound();
+  const items = feed.data as FeedItem[];
+  const urls = await signProofUrls(supabase, items.flatMap((i) => i.proofs.map((p) => p.path)));
 
   const isOwner = auth.user?.id === league.created_by;
   let token: string | null = null;
@@ -53,6 +59,7 @@ export default async function LeaguePage({ params }: { params: Promise<{ id: str
       </div>
       <TodayChecklist leagueId={id} initial={today.data as TodayState} />
       <Standings standings={standings.data as StandingsState} />
+      <ProofFeed leagueId={id} items={items} urls={urls} />
       {isOwner && <InviteCard leagueId={id} origin={await siteOrigin()} initialToken={token} />}
     </>
   );

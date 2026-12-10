@@ -13,6 +13,31 @@ const MESSAGES: Record<string, string> = {
   invalid_habit_label: "Habit names can be at most 40 characters.",
   duplicate_habit: "Each habit must be different.",
   invalid_habit: "That habit isn't part of this league.",
+  // photo proof
+  photo_missing_date:
+    "This photo has no capture date (screenshots and saved images usually don't). Use a photo from your camera.",
+  photo_not_today:
+    "That photo wasn't taken today. Photos count for the day they were taken, and each day stays open until 2:00 am.",
+  photo_in_future: "This photo is dated in the future. Check your phone's clock.",
+  photo_reused: "You've already used this photo.",
+  photo_wrong_day: "Appeal photos must be from the same day as the check-in.",
+  invalid_photo: "Couldn't use that photo. Please try again.",
+  unreadable_photo: "Couldn't read that image. Try a photo straight from your camera.",
+  upload_failed: "Upload failed. Please try again.",
+  already_checked_in: "You've already checked in this habit for that day.",
+  day_closed: "That day is closed.",
+  // challenges
+  invalid_checkin: "That check-in isn't available.",
+  invalid_challenge: "That vote isn't available.",
+  cannot_challenge_own: "You can't challenge your own check-in.",
+  already_challenged: "Someone already challenged this check-in.",
+  challenge_window_closed: "Check-ins can only be challenged within 48 hours.",
+  checkin_challenged: "This check-in is under review, so it can't be removed.",
+  cannot_vote_own: "You can't vote on your own check-in.",
+  not_eligible: "You joined after this vote started.",
+  voting_closed: "Voting has closed.",
+  cannot_appeal: "This check-in can't be appealed.",
+  invalid_note: "Notes can be at most 280 characters.",
 };
 
 /** Map a Postgres error message (our stable codes) to user-facing text. */

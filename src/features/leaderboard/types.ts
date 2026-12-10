@@ -10,5 +10,6 @@ export type StandingRow = {
   display_name: string;
   points: number;
   rank: number; // ties share a rank (1,1,3)
+  trust: number; // all-time: votes that matched a final, decisive challenge outcome
   is_me: boolean;
 };

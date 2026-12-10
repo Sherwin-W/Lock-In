@@ -19,9 +19,14 @@ export function Standings({ standings }: { standings: StandingsState }) {
             }`}
           >
             <span className="w-6 text-center text-sm font-black text-lime-300">{row.rank}</span>
-            <span className="flex-1 truncate">
-              {row.display_name}
-              {row.is_me && <span className="ml-2 text-xs text-slate-400">you</span>}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">
+                {row.display_name}
+                {row.is_me && <span className="ml-2 text-xs text-slate-400">you</span>}
+              </span>
+              <span className="block text-xs text-slate-400" title="Votes that matched the league's final decision">
+                {row.trust} trust
+              </span>
             </span>
             <span className="font-bold tabular-nums">
               {row.points} <span className="text-xs font-normal text-slate-400">pts</span>
@@ -29,7 +34,7 @@ export function Standings({ standings }: { standings: StandingsState }) {
           </li>
         ))}
       </ol>
-      <p className="mt-3 text-xs text-slate-400">Totals refresh when you reload. A new week starts every Monday.</p>
+      <p className="mt-3 text-xs text-slate-400">Rejected check-ins don&apos;t count. A new week starts every Monday; trust carries over.</p>
     </section>
   );
 }

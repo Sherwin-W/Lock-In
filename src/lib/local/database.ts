@@ -30,6 +30,27 @@ export async function createDb(dataDir?: string): Promise<PGlite> {
   await db.exec("create table if not exists public.local_migrations (name text primary key)");
   const initialized = await db.query("select 1 from pg_namespace where nspname = 'auth'");
   if (!initialized.rows.length) await db.exec(SHIM);
+  await db.exec(`  create schema if not exists storage;
+  create table if not exists storage.buckets (
+    id text primary key,
+    name text not null,
+    public boolean not null default false,
+    file_size_limit bigint,
+    allowed_mime_types text[]
+  );
+  create table if not exists storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text references storage.buckets (id),
+    name text not null,
+    owner uuid default auth.uid(),
+    created_at timestamptz not null default now(),
+    unique (bucket_id, name)
+  );
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to anon, authenticated;
+  grant select, insert, delete on storage.objects to authenticated;
+`);
+  await db.exec("alter table storage.objects add column if not exists local_bytes bytea");
   const dir = join(process.cwd(), "supabase", "migrations");
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
     const applied = await db.query("select 1 from public.local_migrations where name = $1", [file]);

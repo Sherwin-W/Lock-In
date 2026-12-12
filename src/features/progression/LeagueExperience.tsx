@@ -10,11 +10,15 @@ import { RankPanel } from "./RankPanel";
 import { TogetherQuest } from "./TogetherQuest";
 import { WeeklyRhythm } from "./WeeklyRhythm";
 import { RANKS, rankProgress } from "./ranks";
-import { checkInWithSnapshot, getLeagueSnapshot, type LeagueSnapshot } from "./actions";
+import { getLeagueSnapshot, type LeagueSnapshot } from "./actions";
+import { submitCheckin, undoCheckin } from "@/features/checkin/actions";
+import { prepareProof, ProofError, proofFormData } from "@/features/checkin/photo";
+import { friendlyError, type ActionResult } from "@/lib/result";
+import { ProofFeed } from "@/features/review/ProofFeed";
 import type { SocialAction } from "./PlanCard";
 
-export function LeagueExperience({ leagueId, leagueName, timeZone, initial, invite }: {
-  leagueId: string; leagueName: string; timeZone: string; initial: LeagueSnapshot; invite: React.ReactNode;
+export function LeagueExperience({ leagueId, leagueName, timeZone, initial, invite, localDemo }: {
+  leagueId: string; leagueName: string; timeZone: string; initial: LeagueSnapshot; invite: React.ReactNode; localDemo: boolean;
 }) {
   const [snapshot, setSnapshot] = useState(initial);
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -67,22 +71,39 @@ export function LeagueExperience({ leagueId, leagueName, timeZone, initial, invi
     return () => clearTimeout(timeout);
   }, [promotion]);
 
-  async function toggle(habitId: string, completed: boolean) {
+  async function toggle(habitId: string, date: string, file?: File) {
     if (busy.current) return;
     busy.current = true; revision.current += 1;
     setPendingId(habitId); setError(null); setFeedback(""); setPromotion(null);
     try {
-      const response = await checkInWithSnapshot(leagueId, habitId, completed);
+      const response = file
+        ? await submitCheckin(proofFormData(await prepareProof(file), { league_id: leagueId, habit_id: habitId }))
+        : await undoCheckin(leagueId, habitId, date);
       if (!response.ok) { setError(response.error); return; }
       const before = rankProgress(me?.points ?? 0, snapshot.week.habit_count);
       const after = rankProgress(response.data.week.members.find((m) => m.is_me)?.points ?? 0, response.data.week.habit_count);
       const newDay = response.data.today.date !== snapshot.today.date;
       const delta = after.lp - before.lp;
       setSnapshot(response.data); setSync("live");
-      setFeedback(newDay ? "A fresh day is here. Your checklist is up to date." : delta > 0 ? `+${delta} LP. A little better than before.` : delta < 0 ? `Check-in undone. ${-delta} LP removed.` : "All synced. Your check-in is saved.");
-      if (completed && after.index > before.index && response.data.week.week_start === snapshot.week.week_start) setPromotion(after.index);
-    } catch { setError("Couldn’t save right now. Check your connection."); setSync("offline"); }
+      const yesterday = file && response.data.today.grace && response.data.today.grace.points > (snapshot.today.grace?.points ?? 0);
+      setFeedback(yesterday ? `Saved to yesterday (${response.data.today.grace!.date}). ${delta > 0 ? "+" + delta + " LP." : "Your previous week is updated."}` : newDay ? "A fresh day is here. Your checklist is up to date." : delta > 0 ? `+${delta} LP. A little better than before.` : delta < 0 ? `Check-in undone. ${-delta} LP removed.` : "All synced. Your check-in is saved.");
+      if (file && after.index > before.index && response.data.week.week_start === snapshot.week.week_start) setPromotion(after.index);
+    } catch (e) { setError(e instanceof ProofError ? friendlyError(e.message) : "Couldn’t save right now. Check your connection."); if (!(e instanceof ProofError)) setSync("offline"); }
     finally { busy.current = false; setPendingId(null); }
+  }
+
+  async function reviewAction(work: () => Promise<ActionResult>): Promise<ActionResult> {
+    if (busy.current) return { ok: false, error: "Please wait for your current change to finish." };
+    busy.current = true; revision.current += 1; setPendingId("review");
+    try {
+      const response = await work();
+      if (response.ok) {
+        const updated = await getLeagueSnapshot(leagueId);
+        if (updated.ok) { setSnapshot(updated.data); setSync("live"); }
+        else setSync("offline");
+      }
+      return response;
+    } finally { busy.current = false; setPendingId(null); }
   }
 
   const socialAction: SocialAction = async (key, work) => {
@@ -104,8 +125,9 @@ export function LeagueExperience({ leagueId, leagueName, timeZone, initial, invi
     <div className={`sync-status ${sync}`}><span role="status">{sync === "live" ? "Up to date · refreshes automatically" : sync === "updating" ? "Catching up…" : "Offline or unable to refresh · showing saved progress"}</span><button onClick={() => refresh()} disabled={pendingId !== null || socialPending || sync === "updating"}>Refresh</button></div>
     <div className="league-grid">
       <div className="stack league-primary">
-        <TodayChecklist today={snapshot.today} timeZone={timeZone} pendingId={socialPending ? "social" : pendingId} error={error} feedback={feedback} onToggle={toggle} />
+        <TodayChecklist localDemo={localDemo} today={snapshot.today} timeZone={timeZone} pendingId={socialPending ? "social" : pendingId} error={error} feedback={feedback} onToggle={toggle} />
         <TogetherQuest week={snapshot.week} canInvite={Boolean(invite)} leagueId={leagueId} today={snapshot.today} timeZone={timeZone} pending={socialPending || pendingId !== null} onAction={socialAction} message={socialMessage} />
+        <ProofFeed leagueId={leagueId} items={snapshot.feed} urls={snapshot.urls} onAction={reviewAction} pending={pendingId !== null || socialPending} />
         <WeeklyRhythm week={snapshot.week} timeZone={timeZone} />
       </div>
       <aside className="stack league-aside">

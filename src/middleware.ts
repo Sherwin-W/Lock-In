@@ -9,6 +9,10 @@ const PUBLIC_PREFIXES = ["/login", "/auth", "/invite"];
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
   const { pathname, search } = request.nextUrl;
+  // These endpoints enforce their own session/RLS checks and never exist in production.
+  if (pathname === "/api/local" || pathname.startsWith("/api/local/")) {
+    return isLocalMode() ? response : new NextResponse(null, { status: 404 });
+  }
   const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
   if (isLocalMode()) {
     if (!request.cookies.has(LOCAL_SESSION_COOKIE) && !isPublic) {

@@ -1,3 +1,5 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { samplePhoto } from "./sample-photo";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,15 +85,26 @@ it("keeps concurrent users isolated while exercising invites, check-ins, and pro
   ]);
   expect((await bob.rpc("join_league", { p_token: token })).data).toBe(id);
   const today = (await bob.rpc("league_today", { p_league_id: id })).data as { habits: { habit_id: string }[] };
-  const args = { p_league_id: id, p_habit_id: today.habits[0].habit_id, p_completed: true };
-  const checks = await Promise.all([bob.rpc("set_checkin", args), bob.rpc("set_checkin", args)]);
-  expect(checks.map((r) => (r.data as { points: number }).points)).toEqual([1, 1]);
+  const bobId = (await bob.auth.getUser()).data.user!.id;
+  const path = `${id}/${bobId}/${randomUUID()}.jpg`;
+  const bytes = new Uint8Array(await samplePhoto());
+  const photo = new Blob([bytes], { type: "image/jpeg" });
+  expect((await bob.storage.from("proofs").upload(path, photo, {contentType:"image/jpeg",upsert:false})).error).toBeNull();
+  const args = { p_league_id: id, p_habit_id: today.habits[0].habit_id, p_photo_path:path,
+    p_photo_hash:randomBytes(32).toString("hex"),p_taken_local:new Date().toISOString().slice(0,19),p_taken_offset_min:0 };
+  const checks = await Promise.all([bob.rpc("submit_checkin", args), bob.rpc("submit_checkin", args)]);
+  expect(checks.filter(r => !r.error)).toHaveLength(1);
+  expect(checks.find(r => !r.error)?.data).toMatchObject({points:1});
+  expect((await alice.storage.from("proofs").download(path)).data?.size).toBe(bytes.length);
+  // Evidence cannot be erased while the check-in references it.
+  expect((await bob.storage.from("proofs").remove([path])).data).toEqual([]);
   expect((await alice.rpc("league_today", { p_league_id: id })).data).toMatchObject({ points: 0 });
   expect((await alice.rpc("league_standings", { p_league_id: id })).data).toMatchObject({ rows: [
     { display_name: "Bob", points: 1 }, { display_name: "Alice", points: 0 },
   ] });
-  expect((await bob.rpc("set_checkin", { ...args, p_completed: false })).data).toMatchObject({ points: 0 });
-  const bobId = (await bob.auth.getUser()).data.user!.id;
+  expect((await bob.rpc("undo_checkin", {p_league_id:id,p_habit_id:today.habits[0].habit_id,p_date:new Date().toISOString().slice(0,10)})).data).toMatchObject({ points: 0 });
+  expect((await bob.storage.from("proofs").remove([path])).data).toHaveLength(1);
+  expect((await bob.storage.from("proofs").download(path)).error).not.toBeNull();
   expect((await bob.from("profiles").update({ display_name: "Bobby" }).eq("id", bobId)).error).toBeNull();
   expect((await bob.from("profiles").select("display_name").maybeSingle()).data?.display_name).toBe("Bobby");
   expect((await bob.rpc("rotate_invite", { p_league_id: id })).error?.message).toBe("not_league_owner");
@@ -119,4 +132,34 @@ it("seeds demo friends only once without modifying existing accounts or creating
   const snapshot = await demo.rpc("league_snapshot", { p_league_id: first.league });
   expect(snapshot.error).toBeNull();
   expect(snapshot.data).toMatchObject({ today: { points: 0 }, week: { habit_count: 3, best_points: 15 } });
+});
+
+
+it("persists private photos, enforces membership and ownership, and rejects revoked sessions", async () => {
+  const store = cookieStore();
+  let alice = await localClient(db,store);
+  await alice.auth.signInWithPassword({email:"alice@example.com",password:"test-password"});
+  const aliceId = (await alice.auth.getUser()).data.user!.id;
+  const {data:league} = await alice.rpc("create_league",{p_name:"Private photos",p_time_zone:"UTC",p_habits:["Walk"]});
+  const path = `${league}/${aliceId}/${randomUUID()}.jpg`;
+  const bytes = new Uint8Array(await samplePhoto());
+  const photo = new Blob([bytes],{type:"image/jpeg"});
+  const options = {contentType:"image/jpeg",upsert:false};
+  expect((await alice.storage.from("proofs").upload(path,photo,options)).error).toBeNull();
+  await db.close(); db = await initializeLocalDb(directory);
+  alice = await localClient(db,store);
+  const restored = await alice.storage.from("proofs").download(path);
+  expect(new Uint8Array(await restored.data!.arrayBuffer())).toEqual(bytes);
+  const bob = await localClient(db,cookieStore());
+  await bob.auth.signInWithPassword({email:"bob@example.com",password:"test-password"});
+  expect((await bob.storage.from("proofs").download(path)).error).not.toBeNull();
+  expect((await bob.storage.from("proofs").createSignedUrls([path],3600)).data).toEqual([]);
+  expect((await bob.storage.from("proofs").upload(path,photo,options)).error).not.toBeNull();
+  expect((await alice.storage.from("proofs").upload("../outside.jpg",photo,options)).error).not.toBeNull();
+  expect((await alice.storage.from("proofs").upload(path,new Blob(["not jpeg"],{type:"image/jpeg"}),options)).error).not.toBeNull();
+  const token = store.get(LOCAL_SESSION_COOKIE)!.value;
+  await alice.auth.signOut(); store.set(LOCAL_SESSION_COOKIE,token);
+  const revoked = await localClient(db,store);
+  expect((await revoked.storage.from("proofs").download(path)).error).not.toBeNull();
+  expect((await revoked.storage.from("proofs").upload(path,photo,options)).error).not.toBeNull();
 });

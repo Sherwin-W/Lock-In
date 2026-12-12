@@ -1,6 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { addUser, as, createDb, rpc } from "./harness";
+import { addUser, as, createDb, rpc, uploadProof } from "./harness";
 
 type Today = {
   date: string;
@@ -24,8 +24,14 @@ const today = (uid: string) =>
   call<Today>(uid, "select public.league_today($1)", [league]);
 const standings = (uid: string) =>
   call<Standings>(uid, "select public.league_standings($1)", [league]);
-const setCheckin = (uid: string, habit: string, done: boolean) =>
-  call<Today>(uid, "select public.set_checkin($1,$2,$3)", [league, habit, done]);
+// Photo "taken now": UTC wall-clock time with a +00:00 offset.
+const nowLocal = () => new Date().toISOString().slice(0, 19);
+const checkIn = async (uid: string, habit: string, lg = league) => {
+  const p = await uploadProof(db, uid, lg);
+  return call<Today>(uid, "select public.submit_checkin($1,$2,$3,$4,$5::timestamp,0)", [lg, habit, p.path, p.hash, nowLocal()]);
+};
+const undo = (uid: string, habit: string, date: string) =>
+  call<Today>(uid, "select public.undo_checkin($1,$2,$3::date)", [league, habit, date]);
 
 beforeAll(async () => {
   db = await createDb();
@@ -109,15 +115,14 @@ describe("invites", () => {
 });
 
 describe("check-ins", () => {
-  it("logs, repeats safely, and undoes", async () => {
-    let t = await setCheckin(alice, habits[0], true);
+  it("logs with a photo, refuses a second check-in, and undoes", async () => {
+    let t = await checkIn(alice, habits[0]);
     expect(t.points).toBe(1);
-    t = await setCheckin(alice, habits[0], true);
-    expect(t.points).toBe(1);
-    t = await setCheckin(alice, habits[1], true);
+    await expect(checkIn(alice, habits[0])).rejects.toThrow("already_checked_in");
+    t = await checkIn(alice, habits[1]);
     expect(t.points).toBe(2);
-    t = await setCheckin(alice, habits[1], false);
-    t = await setCheckin(alice, habits[1], false);
+    t = await undo(alice, habits[1], t.date);
+    t = await undo(alice, habits[1], t.date); // repeat is a no-op
     expect(t.points).toBe(1);
     expect(t.habits.map((h) => h.completed)).toEqual([true, false, false]);
     expect((await today(bob)).points).toBe(0);
@@ -132,12 +137,14 @@ describe("check-ins", () => {
   });
 
   it("rejects non-members and foreign habits", async () => {
-    await expect(setCheckin(carol, habits[0], true)).rejects.toThrow("not_a_member");
+    await expect(
+      call(carol, "select public.submit_checkin($1,$2,'x','y',now()::timestamp,0)", [league, habits[0]]),
+    ).rejects.toThrow("not_a_member");
     const other = await call<string>(alice, "select public.create_league('Other','UTC',$1)", [["X"]]);
     const otherHabit = (
       await db.query<{ id: string }>("select id from league_habits where league_id=$1", [other])
     ).rows[0].id;
-    await expect(setCheckin(alice, otherHabit, true)).rejects.toThrow("invalid_habit");
+    await expect(checkIn(alice, otherHabit)).rejects.toThrow("invalid_habit");
   });
 
   it("enforces one check-in per league/member/habit/date", async () => {
@@ -149,7 +156,7 @@ describe("check-ins", () => {
 
 describe("standings", () => {
   it("includes zero-point members and shares rank on ties", async () => {
-    await setCheckin(bob, habits[2], true);
+    await checkIn(bob, habits[2]);
     const s = await standings(bob);
     expect(s.rows.map((r) => [r.display_name, r.points, r.rank])).toEqual([
       ["Alice", 1, 1],

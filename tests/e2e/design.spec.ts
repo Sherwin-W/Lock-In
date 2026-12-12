@@ -17,7 +17,8 @@ for (const width of [320, 390, 768, 1440]) {
     expect(results.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })) }))).toEqual([]);
     await page.getByRole("button", { name: "Switch to Sam ↔" }).click();
     await expect(page.getByText("Sample league · viewing as Sam")).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: "Move for 20 minutes" })).toHaveAttribute("aria-checked", "true");
+    // Persisted demos may have been seeded on a previous day; do not fabricate a new win.
+    await expect(page.getByRole("button", { name: "Move for 20 minutes", exact: true })).toBeVisible();
   });
 }
 

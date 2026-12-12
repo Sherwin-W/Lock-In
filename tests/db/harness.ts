@@ -1,5 +1,26 @@
+import { randomBytes, randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
-export { createDb } from "../../src/lib/local/database";
+
+import { createDb as createLocalDb } from "../../src/lib/local/database";
+
+// Pin the clock: tests call setNow(); with nothing set, real time is used.
+const CLOCK = `
+  create or replace function public.app_now() returns timestamptz
+  language sql stable set search_path = '' as $$
+    select coalesce(nullif(current_setting('test.now', true), '')::timestamptz, now())
+  $$;
+`;
+
+export async function createDb(): Promise<PGlite> {
+  const db = await createLocalDb();
+  await db.exec(CLOCK);
+  return db;
+}
+
+/** Pin app_now() to an ISO timestamp (null = real time). */
+export async function setNow(db: PGlite, iso: string | null) {
+  await db.query("select set_config('test.now', $1, false)", [iso ?? ""]);
+}
 
 export async function addUser(db: PGlite, email: string, displayName?: string) {
   const meta = displayName ? { display_name: displayName } : {};
@@ -37,4 +58,13 @@ export async function rpc<T = unknown>(
   params: unknown[] = [],
 ): Promise<T> {
   return as(db, userId, async () => (await db.query(sql, params)).rows[0] as T);
+}
+
+/** Upload a stand-in proof photo into the user's folder (through storage RLS). */
+export async function uploadProof(db: PGlite, userId: string, leagueId: string) {
+  const path = `${leagueId}/${userId}/${randomUUID()}.jpg`;
+  await as(db, userId, () =>
+    db.query("insert into storage.objects (bucket_id, name) values ('proofs', $1)", [path]),
+  );
+  return { path, hash: randomBytes(32).toString("hex") };
 }

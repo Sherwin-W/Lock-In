@@ -2,7 +2,7 @@
 
 ## Resume here
 
-Current milestone: **1 complete — baseline playthrough and research**. Next: implement the visual identity, weekly LP/crest progression, then shared weekly goals and recap. Keep the existing local backend and all SQL access boundaries. Changes remain local; do not deploy, push, or message anyone.
+Current milestone: **photo integration complete and verified (December 11)**. The user's latest direction was to combine their visual changes with main's photo functionality and keep a zero-setup test database. Local integration branch: `integration/photo-proof-design`. Main's source is `983f418`; the visual source and backup are `sherwin-dev` / `backup/overnight-2026-12-11` at `cbab5b4`. No pushes or deployment. See the final integration checkpoint at the bottom for validation and exact next steps; earlier “next” sections are historical.
 
 Run `npm run dev:local` and open http://localhost:3000. `.env.local` already opts plain `npm run dev` into local mode too. Local data lives in `.local-data/`. Only one app server should open that database at a time. Use `npm test`, `npm run lint`, `npm run typecheck`; stop the dev server before a production build, then restart it. Production builds can use dummy Supabase env values.
 
@@ -93,3 +93,60 @@ Milestone 3 is in progress: shared quest + weekly rhythm/recap components are no
 ### Next / current work
 
 Milestone 4: accessibility audit at 320/390/768/1440px, seeded demo render inspection, responsive polish, loading/error pages and a production build. The first design test run hit an ambiguous test locator (the phrase “Your past weeks” appears in explanatory copy too); it is now scoped to the disclosure summary and ready to rerun. Do not report the axe checks as passed yet.
+
+## Integration milestone — December 11: main photo verification + Sherwin's design
+
+User changed the active task to merging main's photo functionality into their visual changes, with a usable test database. Work is on local branch `integration/photo-proof-design`, based on `sherwin-dev` (`cbab5b4`), merging main (`983f418`). Original changes also remain on `backup/overnight-2026-12-11`. No remote writes or deployment.
+
+### Implemented
+
+- Kept the cream/plum/sage design, rank crests, LP/promotion animations, weekly history, shared quests, high-fives, plans and invites.
+- Added main's EXIF-based photo upload, grace-period check-ins, protected undo, photo feed, challenges, blind voting, appeals and separate trust score. Photo review uses the same visual system.
+- Added an integration migration: rejected/appealing proof no longer earns LP, active days, shared days, historical points or best-week scores; restored proof restores all of them. Snapshot reads include checklist, weekly state and feed from one transaction; submit/undo return that snapshot.
+- Removed the legacy photo-free mutation endpoint. Existing pre-photo check-ins are preserved and labeled as legacy in the feed.
+- Local PGlite now supports the same Storage policies and stores JPEG bytes privately beside object metadata. Image URLs require a valid session and league membership on every request, including after logout. Development-only endpoints return 404 in production.
+- Added a clearly labeled JPEG sample download with fresh EXIF capture time, so testing needs neither a camera nor Supabase. The fixture still travels through the normal browser preparation, photo upload, SQL date/duplicate checks and peer review.
+- Preserved existing `.local-data` and demo history. The demo may have been seeded earlier; it does not fabricate new current-day wins when switching friends.
+
+### Validation at this checkpoint
+
+- 71 unit/database tests, ESLint and TypeScript passed before the last additional integration assertion.
+- Browser photo upload, LP promotion, undo, high-fives, shared plans, offline failure and invite flows passed up to the new proof access assertion.
+- Browser audit at 320/390/768/1440px passed axe checks; the run then failed because an old test incorrectly assumed persisted Sam data was from today. Fixed the assertion.
+- A logged-out photo request originally redirected to login (200 HTML after redirect); changed local endpoint routing to return an actual 404 without serving bytes.
+- Inspected mobile rendering; adjusted plus-icon contrast, feed length and responsive section order.
+- Current pass is rerunning the 8 browser journeys and expanded database tests. Production build and final commit remain.
+
+### Exact next steps
+
+1. Collect current test results; fix any actual failures. Check rejected → appeal → upheld updates LP and duo quest in both browsers.
+2. Inspect mobile and desktop photo-review screenshots; audit rendered review controls.
+3. Verify local photo bytes persist and unauthorized/revoked sessions cannot read or upload them.
+4. Update README with demo/sample-photo instructions and snapshot API. Run lint, types and production build; keep local database untouched.
+5. Finish the local merge commit, restart `npm run dev:local`, and give the user the local URL and test steps. Do not push.
+
+
+## Final integration checkpoint — complete
+
+### What passed
+
+- **73 unit/database tests**: main's photo date/offset/grace/reuse checks, challenges, blind ballots, quorum, appeals, trust and Storage policies; weekly integration now also verifies rejected/restored proof across LP, shared days, active days, history and best week.
+- Local adapter tests verify photo bytes survive reopening the on-disk database, outsiders cannot read/sign/upload them, foreign paths are rejected, evidence cannot be deleted, and revoked sessions cannot access photos.
+- **8 Chrome/Playwright tests passed in the final run** after restarting the app. The complete two-friend journey includes signup/invite, real EXIF sample upload, promotion, undo, high-fives, plans, offline failure without phantom LP, rejection, appeal, restoring LP/shared days, outsider photo 404, invite revocation, profile save and sign-out/sign-in.
+- Axe WCAG A/AA checks passed at 320/390/768/1440px and on the open appeal/voting screens in both friend sessions. Fixed insufficient contrast in completed LP badges and received high-fives; review/undo controls have visible 44px buttons.
+- Keyboard/reduced-motion checks, Monday preview with preserved live progress, and no horizontal overflow passed. Inspected rendered mobile/desktop photo feed and review screenshots.
+- ESLint, TypeScript, `git diff --check`, and optimized production build passed. The build used temporary placeholder Supabase environment values, without modifying `.env.local`.
+- Started the production build on port 3001: login returned 200; both `/api/local/proof` and `/api/local/sample-photo` returned 404 despite `LOCAL_DEMO=true` in the local environment. That verification server is stopped.
+
+### Final state and how to test
+
+- All eight merge conflicts are resolved. The result is saved as a local merge commit on `integration/photo-proof-design`; no remote writes. The old visual branch and backup are intact.
+- Development server is running on **http://localhost:3000** using `npm run dev:local`. Existing `.local-data`, accounts, demo history and photo bytes were preserved throughout.
+- Start at `/login` → **Try as Alex**. Download a sample JPEG from the checklist and attach it to a task. Use **Switch to Sam** to challenge it, then switch back to appeal with a newly downloaded sample, and back to Sam to vote. Use separate browser profiles if testing both friends simultaneously.
+- To restart later: `npm ci` then `npm run dev:local`. No Supabase project, Docker or database credentials required.
+- Source changes and the local backend are covered by tests; real hosted/local Supabase Auth and Storage HTTP behavior, signed-URL expiry, and physical-phone camera formats have not been exercised. Before any future deployment, apply migrations to a disposable Supabase project and repeat the documented two-account smoke test.
+- Browser artifacts remain under ignored `artifacts/` (including `photo-review-mobile.png` and `photo-review-desktop.png`). README documents photo testing, review rules, persistence and the new atomic snapshot endpoints.
+
+### Next session
+
+The requested integration is complete. Begin by checking `git status` and the local merge commit, then let the user test this branch. If they ask for further improvements, inspect the current rendered app before changing it. Do not reset the demo database, overwrite the visual branch, push or deploy without a new instruction.

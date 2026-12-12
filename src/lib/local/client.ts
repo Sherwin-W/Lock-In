@@ -125,13 +125,22 @@ const procedures: Record<string, { args: string[]; rows?: boolean }> = {
   league_standings: { args: ["p_league_id"] },
   league_week: { args: ["p_league_id"] },
   league_snapshot: { args: ["p_league_id"] },
-  set_checkin_snapshot: { args: ["p_league_id", "p_habit_id", "p_completed"] },
+
   league_social: { args: ["p_league_id"] },
   send_cheer: { args: ["p_league_id", "p_recipient_id"] },
   make_plan: { args: ["p_league_id", "p_habit_id", "p_local_time"] },
   respond_to_plan: { args: ["p_plan_id", "p_join"] },
   cancel_plan: { args: ["p_plan_id"] },
-  set_checkin: { args: ["p_league_id", "p_habit_id", "p_completed"] },
+
+  submit_checkin: { args: ["p_league_id", "p_habit_id", "p_photo_path", "p_photo_hash", "p_taken_local", "p_taken_offset_min"] },
+  submit_checkin_snapshot: { args: ["p_league_id", "p_habit_id", "p_photo_path", "p_photo_hash", "p_taken_local", "p_taken_offset_min"] },
+  undo_checkin: { args: ["p_league_id", "p_habit_id", "p_date"] },
+  undo_checkin_snapshot: { args: ["p_league_id", "p_habit_id", "p_date"] },
+  league_feed: { args: ["p_league_id"] },
+  challenge_checkin: { args: ["p_checkin_id"] },
+  cast_vote: { args: ["p_challenge_id", "p_legit"] },
+  appeal_checkin: { args: ["p_checkin_id", "p_photo_path", "p_photo_hash", "p_taken_local", "p_taken_offset_min", "p_note"] },
+
 };
 
 export async function localClient(db: PGlite, store: CookieStore) {
@@ -203,6 +212,45 @@ export async function localClient(db: PGlite, store: CookieStore) {
       async exchangeCodeForSession(code: string) {
         void code;
         return { error: { message: "Email confirmation is unavailable in local test mode." } };
+      },
+    },
+    // Local bytes live with the metadata, under the same real Storage RLS.
+    // URLs are session-protected on every read rather than bearer-token signed.
+    storage: {
+      from(bucket: string) {
+        if (bucket !== "proofs") throw new Error("Unsupported local bucket");
+        return {
+          async upload(path: string, file: Blob, options: { contentType: string; upsert: boolean }) {
+            return result(async () => {
+              if (options.upsert || options.contentType !== "image/jpeg" || file.type !== "image/jpeg"
+                  || !file.size || file.size > 3 * 1024 * 1024) throw new Error("invalid_photo");
+              const bytes = new Uint8Array(await file.arrayBuffer());
+              if (bytes[0] !== 255 || bytes[1] !== 216) throw new Error("invalid_photo");
+              await run(tx => tx.query("insert into storage.objects(bucket_id,name,local_bytes) values ($1,$2,$3)", [bucket,path,bytes]));
+              return { path };
+            });
+          },
+          async remove(paths: string[]) {
+            return result(() => run(async tx => (await tx.query<{ name: string }>(
+              "delete from storage.objects where bucket_id=$1 and name=any($2::text[]) returning name", [bucket,paths],
+            )).rows));
+          },
+          async createSignedUrls(paths: string[], expiresIn: number) {
+            void expiresIn;
+            return result(() => run(async tx => (await tx.query<{ name: string }>(
+              "select name from storage.objects where bucket_id=$1 and name=any($2::text[])", [bucket,paths],
+            )).rows.map(row => ({ path: row.name, signedUrl: "/api/local/proof?path=" + encodeURIComponent(row.name) }))));
+          },
+          async download(path: string) {
+            return result(() => run(async tx => {
+              const row = (await tx.query<{ local_bytes: Uint8Array | null }>(
+                "select local_bytes from storage.objects where bucket_id=$1 and name=$2", [bucket,path],
+              )).rows[0];
+              if (!row?.local_bytes) throw new Error("not_found");
+              return new Blob([new Uint8Array(row.local_bytes)], { type: "image/jpeg" });
+            }));
+          },
+        };
       },
     },
     from(table: string) {

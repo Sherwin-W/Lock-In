@@ -20,7 +20,7 @@ export function RankPanel({ points, habitCount }: { points: number; habitCount: 
     </div>
     <details className="rank-rules" id="rank-guide">
       <summary>How do ranks work?</summary>
-      <p>Each check-in earns 20 League Points (LP). Your weekly crest grows with your progress. Undo removes those same points. LP resets every Monday; your past weeks stay saved.</p>
+      <p>Each photo check-in earns 20 League Points (LP). Your weekly crest grows with your progress. Undo or a rejected proof removes those points; a successful appeal restores them. LP resets every Monday; your past weeks stay saved.</p>
       <div className="rank-ladder">{RANKS.map((rank, index) => <div key={rank.name} className={`rank-step ${index > progress.index ? "inactive" : ""}`}>
         <RankCrest level={index} size={42} /><strong>{rank.name}</strong><span>{rank.days * habitCount * 20} LP</span>
       </div>)}</div>

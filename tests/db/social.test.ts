@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { createDb, addUser, as, rpc } from "./harness";
+import { createDb, addUser, as, rpc, uploadProof } from "./harness";
 import type { SocialState } from "../../src/features/progression/types";
 import type { LeagueSnapshot } from "../../src/features/progression/actions";
 
@@ -52,11 +52,14 @@ it("validates plan dates and habits and denies direct social table access", asyn
     await expect(as(db, alice, () => db.query(`select * from ${table}`))).rejects.toThrow(/permission denied/);
   }
 });
-it("returns check-in, rank and week from one transaction and keeps retries idempotent", async () => {
-  const check = () => call<LeagueSnapshot>(alice, "select public.set_checkin_snapshot($1,$2,true)", [league, habit]);
-  const first = await check(); const second = await check();
+it("returns photo, rank and week from one transaction and rejects duplicate wins", async () => {
+  const photo = await uploadProof(db,alice,league);
+  const check = () => call<LeagueSnapshot>(alice, "select public.submit_checkin_snapshot($1,$2,$3,$4,now() at time zone 'UTC',0)", [league, habit, photo.path, photo.hash]);
+  const first = await check();
   expect(first.today.points).toBe(1);
-  expect(second.today.points).toBe(1);
-  expect(second.week.members.find((m) => m.is_me)?.points).toBe(1);
-  expect(second.today.date).toBe(second.week.today);
+  expect(first.week.members.find((m) => m.is_me)?.points).toBe(1);
+  expect(first.today.date).toBe(first.week.today);
+  expect(first.feed[0].proofs[0].path).toBe(photo.path);
+  await expect(check()).rejects.toThrow();
+  await expect(call(alice, "select public.set_checkin_snapshot($1,$2,true)", [league,habit])).rejects.toThrow(/does not exist/);
 });

@@ -103,7 +103,7 @@ button:disabled { cursor: wait; opacity: .6; }
 .habit-label { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .habit-hint { display: block; font-size: 11px; color: #6a6171; margin-top: 4px; }
 .habit-lp { margin-left: auto; white-space: nowrap; font-size: 11px; font-weight: 700; color: #735394; background: #f1edf6; padding: 6px 8px; border-radius: 8px; }
-.habit-row-done .habit-lp { color: #4b785b; background: #e1ecd8; }
+.habit-row-done .habit-lp { color: #386149; background: #e1ecd8; }
 .checklist-footer { display: flex; gap: 7px; align-items: center; font-size: 11px; color: #6a6171; margin-top: 18px; }
 .daily-finish { margin-top: 16px; padding: 16px; background: #edf5e8; border-radius: 14px; color: #496b4e; font-size: 12px; animation: rise-in .3s ease both; }
 .week-dots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 18px; }
@@ -215,7 +215,7 @@ button:disabled { cursor: wait; opacity: .6; }
 .cheer-button { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; color: #9d7e40; border: 1px solid #ddd1ad; border-radius: 13px; background: #fff9e7; font-size: 22px; }
 .cheer-button:hover { background: #f9edc6; }
 .cheer-button.sent { opacity: 1; background: #e4e9d4; border-color: #d2dab9; color: #6f8549; font-size: 17px; cursor: default; }
-.cheer-received { border-radius: 12px; background: #e9e3c6; padding: 13px; margin-top: 16px; font-size: 12px; color: #6f6646; }
+.cheer-received { border-radius: 12px; background: #e9e3c6; padding: 13px; margin-top: 16px; font-size: 12px; color: #5f573b; }
 .plan-section { border-top: 1px solid #dedac6; margin-top: 20px; padding-top: 14px; }
 .plan-section summary { list-style: none; min-height: 44px; }
 .plan-section summary::-webkit-details-marker { display: none; }
@@ -246,3 +246,34 @@ button:disabled { cursor: wait; opacity: .6; }
 .duo-card .progress-fill { background: #6c7d45; }
 .lp-number { display: inline-block; font-variant-numeric: tabular-nums; animation: score-pop .4s cubic-bezier(.2,.8,.2,1); }
 @keyframes score-pop { 0% { transform: translateY(4px) scale(.94); opacity: .5; } 70% { transform: translateY(-1px) scale(1.04); } 100% { transform: none; opacity: 1; } }
+
+/* Photo proof belongs to the same warm, quiet visual system as weekly ranks. */
+.sample-photo-note { background: var(--lavender, #f1edf9); border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; line-height: 1.6; }
+.sample-photo-note a { color: #5940a4; text-decoration: underline; font-weight: 700; }
+.photo-plus { color: #6c51c4; font-size: 23px; font-weight: 500; line-height: 1; }
+.habit-row:disabled { cursor: default; }
+.habit-row:disabled:not([aria-busy="true"]) { opacity: 1; }
+.undo-confirm { padding: 14px; background: #fff0e9; border-radius: 12px; }
+.grace-checklist summary { cursor: pointer; font-size: .82rem; font-weight: 650; min-height: 44px; display: flex; align-items: center; }
+.proof-feed > h2 { font-size: 1.25rem; margin-bottom: 8px; }
+.proof-feed > p { line-height: 1.65; }
+.proof-feed .btn-small { min-height: 44px; }
+.proof-feed img { max-height: 300px; }
+.proof-feed .badge { display: inline-block; border-radius: 99px; padding: 4px 8px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.proof-feed .badge-amber { color: #76501b; background: #fff1cc; }
+.proof-feed .badge-lime { color: #38624d; background: #e7f0e4; }
+.proof-feed .badge-red { color: #923a3a; background: #fce6e3; }
+.trust-score { display: block; text-align: right; font-weight: 500; font-size: 10px; color: #736d80; margin-top: 3px; }
+@media (max-width: 400px) { .proof-feed li > .flex:first-of-type { flex-wrap: wrap; } }
+
+@media (max-width: 850px) {
+  .proof-feed { order: 2; }
+  .rhythm-card { order: 3; }
+  .standings-card { order: 4; }
+  .invite-card { order: 5; }
+}
+.btn-small { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; gap: 6px; border: 1px solid #ddd8e4; border-radius: 12px; padding: 9px 14px; background: #fffefa; color: #51465f; font-size: 12px; font-weight: 700; }
+.btn-small:hover { background: #f1edf6; }
+.btn-small.btn-primary { background: var(--purple); border-color: var(--purple); color: white; }
+.btn-small.btn-danger { background: #fff4f1; border-color: #e7c4bf; color: #923a3a; }
+.btn-small.btn-danger:hover { background: #fce6e3; }

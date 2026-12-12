@@ -34,7 +34,7 @@ export async function prepareDemo(db: PGlite): Promise<DemoData> {
     await tx.query(`insert into checkins(league_id,user_id,habit_id,checkin_date)
       select $1,$2,h.id,public.local_date(now(),'America/Los_Angeles') - 1 from league_habits h
       where h.league_id=$1 and h.position <= 2 and extract(isodow from public.local_date(now(),'America/Los_Angeles')) > 1`, [league, alex]);
-    await tx.query("select public.set_checkin($1,$2,true)", [league, habits[0]]);
+    await tx.query("insert into checkins(league_id,user_id,habit_id,checkin_date) values ($1,$2,$3,public.local_date(now(),'America/Los_Angeles'))", [league, sam, habits[0]]);
     const data = { alex, sam, league };
     await tx.query("insert into auth.local_demo(data) values ($1)", [JSON.stringify(data)]);
     return data;

@@ -1,94 +1,94 @@
-import { chromium, type Page } from "@playwright/test";
+import { chromium, devices, type Page } from "@playwright/test";
 import { APP_PORT } from "./config";
 import { Account, expect, expireAccessToken, PASSWORD, readSession, test } from "./fixtures";
 import { startApp } from "./server";
 
 const signedOut = (page: Page) => expect(page).toHaveURL(/\/login/);
 
-test.describe("sign up and confirm", () => {
-  test("sign up, confirm in another browser, then sign in to the app", async ({ page, browser, account }) => {
+const alertText = (page: Page) => page.locator("form").getByRole("alert");
+
+test.describe("sign up", () => {
+  test("goes straight to the dashboard, with a profile and no email", async ({ page, account }) => {
     await account.signUp(page);
+    await expect(page).toHaveURL(/localhost:\d+\/$/);
+    await account.expectSignedIn(page); // shows the profile name
+    await page.reload();
+    await account.expectSignedIn(page);
+    expect(await account.mailCount()).toBe(0);
 
-    // Mail scanners fetch links. That must not use this one up.
-    const { link } = await account.mail();
-    expect((await fetch(link)).status).toBe(200);
-
-    const safari = await browser.newContext();
-    const other = await safari.newPage();
-    await other.goto(link);
-    await other.getByRole("button", { name: "Confirm email" }).click();
-    await expect(other.getByRole("heading", { name: "Email confirmed" })).toBeVisible();
-    await other.getByRole("link", { name: "Continue" }).click();
-    await account.expectSignedIn(other);
-
-    // Nothing crosses over to the app; the password works there.
-    expect(await readSession(page.context())).toBeNull();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await signedOut(page);
     await account.signIn(page);
     await account.expectSignedIn(page);
-    await safari.close();
   });
 
-  test("Supabase's stock email link signs in the browser that signed up", async ({ page, account }) => {
-    await account.signUp(page);
-    await page.goto(await account.defaultLink());
-    await account.expectSignedIn(page);
-  });
-
-  test("the stock link in another browser confirms, and says to sign in", async ({ page, browser, account }) => {
-    await account.signUp(page);
-    const link = await account.defaultLink();
-    const other = await (await browser.newContext()).newPage();
-    await other.goto(link);
-    await expect(other.getByText("Email confirmed. Sign in")).toBeVisible();
-    await account.signIn(other);
-    await account.expectSignedIn(other);
-    // Opening it again explains itself.
-    await page.goto(link);
-    await expect(page.getByText("expired or was already used")).toBeVisible();
-    await other.context().close();
-  });
-
-  test("a used confirmation link explains itself", async ({ page, account }) => {
-    await account.exists();
-    await page.goto((await account.mail()).link);
-    await page.getByRole("button", { name: "Confirm email" }).click();
-    await expect(page.locator("form").getByRole("alert")).toContainText("expired or was already used");
-  });
-
-  // The production bug: the second sign-up looks successful but changes nothing.
-  test("signing up twice keeps the first password and says so", async ({ page, account }) => {
-    await account.exists();
-    account.password = "second-password-2";
-    await account.signUp(page);
-    await expect(page.getByText("Your original password still applies")).toBeVisible();
-    await account.signIn(page);
-    await expect(page.locator("form").getByRole("alert")).toContainText("only the first password counts");
-    await account.signIn(page, PASSWORD);
-    await account.expectSignedIn(page);
-  });
-
-  test("invite links survive sign-up and confirmation in another browser", async ({ page, browser, account }) => {
+  test("from an invite link, lands back on the invite", async ({ page, account }) => {
     await page.goto("/invite/abc123");
     await page.getByRole("link", { name: "Continue" }).click();
     await expect(page).toHaveURL(/next=/);
     await account.signUp(page, page.url());
-    const other = await (await browser.newContext()).newPage();
-    await other.goto((await account.mail()).link);
-    await other.getByRole("button", { name: "Confirm email" }).click();
-    await other.getByRole("link", { name: "Continue" }).click();
-    await expect(other).toHaveURL(/\/invite\/abc123$/);
-    await expect(other.getByText("Test League")).toBeVisible();
-
-    await account.signIn(page);
     await expect(page).toHaveURL(/\/invite\/abc123$/);
-    await other.context().close();
+    await expect(page.getByText("Test League")).toBeVisible();
+  });
+
+  test("with a taken address, offers sign-in and keeps the email", async ({ page, account }) => {
+    await account.exists();
+    account.password = "second-password-2";
+    await account.signUp(page);
+    await expect(alertText(page)).toContainText("already has an account");
+    expect(await readSession(page.context())).toBeNull();
+    await expect(page.getByLabel("Email")).toHaveValue(account.email);
+    await account.signIn(page, PASSWORD);
+    await account.expectSignedIn(page);
+  });
+
+  // Supabase hands out a session here without checking the password.
+  test("over an old unconfirmed account needs that account's password", async ({ page, account }) => {
+    await account.leftUnconfirmed();
+    account.password = "second-password-2";
+    await account.signUp(page);
+    await expect(alertText(page)).toContainText("already has an account");
+    expect(await readSession(page.context())).toBeNull();
+    await page.goto("/");
+    await signedOut(page);
+  });
+
+  test("over an old unconfirmed account works with the right password", async ({ page, account }) => {
+    await account.leftUnconfirmed();
+    await account.signUp(page);
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  });
+
+  test("on a phone, in the installed app", async ({ account }, info) => {
+    const open = () =>
+      chromium.launchPersistentContext(info.outputPath("profile"), {
+        // Not isMobile: that emulation switches off the app window's standalone mode.
+        viewport: devices["Pixel 7"].viewport,
+        userAgent: devices["Pixel 7"].userAgent,
+        channel: "chromium",
+        args: [`--app=http://localhost:${APP_PORT}/login`],
+        baseURL: `http://localhost:${APP_PORT}`,
+      });
+    let app = await open();
+    let page = app.pages()[0];
+    await account.signUp(page);
+    await account.expectSignedIn(page);
+    expect(await page.evaluate(() => matchMedia("(display-mode: standalone)").matches)).toBe(true);
+    await expect(page.getByText("Install Lock In")).toBeHidden();
+    await app.close();
+
+    app = await open();
+    page = app.pages()[0];
+    await page.goto("/");
+    await account.expectSignedIn(page);
+    await app.close();
   });
 });
 
 test.describe("sign in", () => {
   test("wrong password and unknown address look the same, and keep the email", async ({ page, account }) => {
     await account.exists();
-    const alert = page.locator("form").getByRole("alert");
+    const alert = alertText(page);
     await account.signIn(page, "wrong-password");
     await expect(alert).toContainText("don't match");
     const text = await alert.textContent();
@@ -97,20 +97,25 @@ test.describe("sign in", () => {
     await expect(alert).toHaveText(text!);
   });
 
-  test("an unconfirmed account is told so and can get a new link", async ({ page, account }) => {
-    await account.signUp(page);
-    await page.reload();
+  test("an old unconfirmed account can be activated with a reset link", async ({ page, account }) => {
+    await account.leftUnconfirmed();
     await account.signIn(page, "wrong-password");
-    await expect(page.locator("form").getByRole("alert")).toContainText("don't match"); // no hint without the password
+    await expect(alertText(page)).toContainText("don't match"); // no hint without the password
     await account.signIn(page);
-    await expect(page.locator("form").getByRole("alert")).toContainText("isn't confirmed yet");
-    await page.waitForTimeout(1100); // Supabase spaces out emails to one address
-    await page.getByRole("button", { name: "Resend confirmation email" }).click();
-    await expect(page.getByText("a new link is on its way")).toBeVisible();
-    await page.goto((await account.mail(2)).link);
-    await page.getByRole("button", { name: "Confirm email" }).click();
+    await expect(alertText(page)).toContainText("never activated");
+    await page.getByRole("button", { name: "Forgot password?" }).click();
+    await page.getByRole("button", { name: "Email me a reset link" }).click();
+    await page.goto((await account.mail()).link);
+    await page.getByRole("button", { name: "Choose a new password" }).click();
+    await page.getByLabel("New password").fill("brand-new-password-3");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.getByText("Password changed")).toBeVisible();
     await page.getByRole("link", { name: "Continue" }).click();
-    await account.expectSignedIn(page);
+    await expect(page.getByRole("heading", { name: "Your leagues" })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await signedOut(page);
+    await account.signIn(page, "brand-new-password-3");
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   });
 
   test("double-clicking submits once", async ({ page, account }) => {
@@ -120,7 +125,7 @@ test.describe("sign in", () => {
     await page.getByLabel("Email").fill(account.email);
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Create account", exact: true }).dblclick();
-    await expect(page.getByText("Check your email")).toBeVisible();
+    await account.expectSignedIn(page);
     expect((await account.counts()).signups).toBe(1);
   });
 
@@ -140,7 +145,7 @@ test.describe("sign in", () => {
     await account.exists();
     await account.outage(503);
     await account.signIn(page);
-    await expect(page.locator("form").getByRole("alert")).toContainText("couldn't reach");
+    await expect(alertText(page)).toContainText("couldn't reach");
   });
 });
 
@@ -281,19 +286,18 @@ test.describe("password reset", () => {
       await page.goto("/login");
       await page.getByRole("button", { name: "Forgot password?" }).click();
       await page.getByLabel("Email").fill(account.email);
-      await page.waitForTimeout(1100);
       await page.getByRole("button", { name: "Email me a reset link" }).click();
       await expect(page.getByText("a reset link is on its way")).toBeVisible();
       if (kind === "our") {
-        await page.goto((await account.mail(2)).link);
+        await page.goto((await account.mail()).link);
         await page.getByRole("button", { name: "Choose a new password" }).click();
       } else {
-        await page.goto(await account.defaultLink(2));
+        await page.goto(await account.defaultLink());
       }
       await expect(page).toHaveURL(/\/reset-password$/);
       await page.getByLabel("New password").fill(PASSWORD);
       await page.getByRole("button", { name: "Save new password" }).click();
-      await expect(page.locator("form").getByRole("alert")).toContainText("already your password");
+      await expect(alertText(page)).toContainText("already your password");
       await page.getByLabel("New password").fill("brand-new-password-3");
       await page.getByRole("button", { name: "Save new password" }).click();
       await expect(page.getByText("Password changed")).toBeVisible();
@@ -303,11 +307,42 @@ test.describe("password reset", () => {
       await page.getByRole("button", { name: "Sign out" }).click();
       await signedOut(page);
       await account.signIn(page, PASSWORD);
-      await expect(page.locator("form").getByRole("alert")).toContainText("don't match");
+      await expect(alertText(page)).toContainText("don't match");
       await account.signIn(page, "brand-new-password-3");
       await account.expectSignedIn(page);
     });
   }
+
+  test("our link works in another browser, and scanners can't use it up", async ({ page, browser, account }) => {
+    await account.exists();
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Forgot password?" }).click();
+    await page.getByLabel("Email").fill(account.email);
+    await page.getByRole("button", { name: "Email me a reset link" }).click();
+    const { link } = await account.mail();
+    expect((await fetch(link)).status).toBe(200);
+    const other = await (await browser.newContext()).newPage();
+    await other.goto(link);
+    await other.getByRole("button", { name: "Choose a new password" }).click();
+    await expect(other.getByLabel("New password")).toBeVisible();
+    // Used once: a second try explains itself.
+    await page.goto(link);
+    await page.getByRole("button", { name: "Choose a new password" }).click();
+    await expect(alertText(page)).toContainText("expired or was already used");
+    await other.context().close();
+  });
+
+  test("the stock link in another browser explains itself", async ({ page, browser, account }) => {
+    await account.exists();
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Forgot password?" }).click();
+    await page.getByLabel("Email").fill(account.email);
+    await page.getByRole("button", { name: "Email me a reset link" }).click();
+    const other = await (await browser.newContext()).newPage();
+    await other.goto(await account.defaultLink());
+    await expect(other.getByText("couldn't be used in this browser")).toBeVisible();
+    await other.context().close();
+  });
 
   test("asking for an unknown address looks the same", async ({ page }) => {
     await page.goto("/login");

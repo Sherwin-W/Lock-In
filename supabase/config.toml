@@ -17,14 +17,10 @@ additional_redirect_urls = ["http://localhost:3000/**"]
 
 [auth.email]
 enable_signup = true
-# Local dev: sign up and play immediately, no confirmation email.
+# Sign up and play immediately, no confirmation email. Same as the hosted project.
 enable_confirmations = false
 
-# The hosted project needs the same templates; see README, "Sign-in and sessions".
-[auth.email.template.confirmation]
-subject = "Confirm your email"
-content_path = "./supabase/templates/confirmation.html"
-
+# The hosted project needs the same template; see README, "Sign-in and sessions".
 [auth.email.template.recovery]
 subject = "Reset your password"
 content_path = "./supabase/templates/recovery.html"

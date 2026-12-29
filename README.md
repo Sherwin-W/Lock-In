@@ -205,15 +205,17 @@ Read models for the tabs: `my_stats(p_league_id)` (per-habit totals, active days
 
 - **Sessions** live in `sb-…-auth-token` cookies (HttpOnly, 400 days, renewed at each refresh). `src/middleware.ts` checks the session on every request and refreshes expired access tokens. If Supabase can't be reached it shows `public/offline.html` with a 503 and leaves the cookies alone, instead of sending people to `/login`.
 - An installed iOS app has its own cookies, separate from Safari, so people sign in once in each.
-- **Email links** go to `/auth/confirm` (`token_hash`), which works in any browser and waits for a button press so mail scanners can't use the link up. `/auth/callback` handles Supabase's stock PKCE emails.
-- **Signing up again with an existing address changes nothing**, including the password, and Supabase reports it like a new sign-up. The way out is "Forgot password?".
+- **Signing up** creates the account and profile and signs the person in, with no email. So an address on an account is only what someone typed: don't treat it as proof of who they are, or grant anything because of it.
+- **Accounts left unconfirmed** from when confirmation was on: Supabase activates one on a repeat sign-up without checking its password, so `signUp` in `src/features/auth/actions.ts` checks it and ends the session if it's wrong. A reset link also activates them.
+- **Password reset links** go to `/auth/confirm` (`token_hash`), which works in any browser and waits for a button press so mail scanners can't use the link up. `/auth/callback` handles Supabase's stock PKCE email.
 - **Logs**: failures are one JSON line each. Search the Vercel logs for `auth_failure`; `stage` and `code` say what went wrong. Don't add emails, tokens or messages to them.
 
 Hosted Supabase settings (Authentication):
 
 1. URL Configuration → **Site URL**: the production origin. **Redirect URLs**: `<origin>/**`, plus `http://localhost:3000/**` for development.
-2. Emails → Templates: paste `supabase/templates/confirmation.html` and `recovery.html`. Deploy the app first, as they link to `/auth/confirm`.
-3. Emails → SMTP: use your own provider. The built-in one sends about 2 emails an hour, and only to members of the Supabase organization.
+2. Sign In / Providers → Email: **Confirm email** off.
+3. Emails → Templates → Reset password: paste `supabase/templates/recovery.html`.
+4. Emails → SMTP: use your own provider. The built-in one sends about 2 emails an hour, and only to members of the Supabase organization.
 
 ## Tests
 
@@ -246,7 +248,7 @@ Nothing is deployed in this pass. When ready:
 
 1. Create a hosted Supabase project; push migrations (`npx supabase link` + `npx supabase db push`).
 2. Create a separate Vercel project from this repo with the four env vars above; set `NEXT_PUBLIC_SITE_URL` to the production origin and `NEXT_PUBLIC_PORTFOLIO_URL` to the portfolio.
-3. Apply the hosted Supabase settings under "Sign-in and sessions". Turn email confirmation on for production.
+3. Apply the hosted Supabase settings under "Sign-in and sessions".
 4. Point the `habits` subdomain at the Vercel project, then add a portfolio card linking to it (in the portfolio repo).
 
 ## Not in this version

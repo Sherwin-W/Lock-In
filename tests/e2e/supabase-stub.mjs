@@ -29,10 +29,10 @@ export function createFakeAuth({ siteUrl }) {
     aud: "authenticated",
     role: "authenticated",
     email: u.email,
-    email_confirmed_at: u.confirmed ? "2026-01-01T00:00:00Z" : null,
+    email_confirmed_at: u.confirmedAt,
     app_metadata: {},
     user_metadata: u.data,
-    created_at: "2026-01-01T00:00:00Z",
+    created_at: u.createdAt,
   });
   const issue = (id) => {
     const session = sessions.get(id);
@@ -56,21 +56,20 @@ export function createFakeAuth({ siteUrl }) {
   const mail = (email, type, challenge, redirectTo) => {
     const tokenHash = `pkce_${randomUUID()}`;
     links.set(tokenHash, { email, type, challenge });
-    const next = type === "signup" ? `&next=${encodeURIComponent(redirectTo)}` : "";
     outbox.push({
       to: email,
       tokenHash,
       type,
       redirectTo,
-      link: `${siteUrl}/auth/confirm?token_hash=${tokenHash}&type=${type === "signup" ? "email" : type}${next}`,
+      link: `${siteUrl}/auth/confirm?token_hash=${tokenHash}&type=${type}`,
     });
   };
   /** Use up an emailed link. */
   const redeem = (hash, type) => {
     const link = links.get(hash);
-    if (!link || (link.type !== type && !(type === "email" && link.type === "signup"))) return null;
+    if (!link || link.type !== type) return null;
     links.delete(hash);
-    users.get(link.email).confirmed = true;
+    users.get(link.email).confirmedAt ??= new Date().toISOString();
     return link;
   };
 
@@ -82,18 +81,21 @@ export function createFakeAuth({ siteUrl }) {
     if (path === "/signup") {
       if (!/^\S+@\S+$/.test(body.email)) return fail(400, "validation_failed");
       const existing = users.get(body.email);
-      // Existing accounts look the same from outside, and keep their password.
-      if (existing?.confirmed) return json(200, { ...publicUser(existing), id: randomUUID(), identities: [] });
-      if (!existing) {
-        users.set(body.email, { id: randomUUID(), email: body.email, password: body.password, data: body.data, confirmed: false });
+      if (existing?.confirmedAt) return fail(422, "user_already_exists");
+      const now = new Date().toISOString();
+      // An old unconfirmed account is confirmed and signed in without a password
+      // check, and keeps the password it had. Surprising, but that's what it does.
+      if (existing) existing.confirmedAt = now;
+      else {
+        const user = { id: randomUUID(), email: body.email, password: body.password, data: body.data };
+        users.set(body.email, { ...user, createdAt: now, confirmedAt: now });
       }
-      mail(body.email, "signup", body.code_challenge, redirectTo);
-      return json(200, publicUser(users.get(body.email)));
+      return open(body.email);
     }
     if (path === "/token" && query.get("grant_type") === "password") {
       const found = users.get(body.email);
       if (!found || found.password !== body.password) return fail(400, "invalid_credentials");
-      return found.confirmed ? open(body.email) : fail(400, "email_not_confirmed");
+      return found.confirmedAt ? open(body.email) : fail(400, "email_not_confirmed");
     }
     if (path === "/token" && query.get("grant_type") === "refresh_token") {
       const [id, s] = [...sessions].find(([, s]) => [s.refresh, s.previous].includes(body.refresh_token)) ?? [];
@@ -125,10 +127,8 @@ export function createFakeAuth({ siteUrl }) {
       const link = redeem(body.token_hash, body.type);
       return link ? open(link.email) : fail(403, "otp_expired");
     }
-    if (path === "/resend" || path === "/recover") {
-      const found = users.get(body.email);
-      const wanted = path === "/recover" ? found : found && !found.confirmed;
-      if (wanted) mail(body.email, path === "/recover" ? "recovery" : "signup", body.code_challenge, redirectTo);
+    if (path === "/recover") {
+      if (users.has(body.email)) mail(body.email, "recovery", body.code_challenge, redirectTo);
       return json(200, {});
     }
     if (!user) return fail(403, "session_not_found");
@@ -150,6 +150,11 @@ export function createFakeAuth({ siteUrl }) {
 
   return {
     handle,
+    // An account from when "Confirm email" was on, never confirmed.
+    seedUnconfirmed: async (email, password) => {
+      const createdAt = new Date(Date.now() - 86400_000).toISOString();
+      users.set(email, { id: randomUUID(), email, password, data: { display_name: "Old" }, createdAt, confirmedAt: null });
+    },
     lastMail: async (email) => outbox.findLast((m) => m.to === email) ?? null,
     countMail: async (email) => outbox.filter((m) => m.to === email).length,
     revoke: async (email) => {
@@ -183,6 +188,9 @@ export function createGateway(auth) {
           else outages.delete(email);
           return send(json(200, {}));
         }
+        case "unconfirmed":
+          await auth.seedUnconfirmed(email, url.searchParams.get("password"));
+          return send(json(200, {}));
         case "revoke":
           await auth.revoke(email);
           return send(json(200, {}));

@@ -5,7 +5,7 @@ import { isTransient } from "@/lib/supabase/options";
 import { safeNext } from "@/lib/safe-next";
 import { siteOrigin } from "@/lib/site";
 
-// Landing for links in Supabase's default emails (PKCE). Supabase has already
+// Landing for reset links in Supabase's default email (PKCE). Supabase has already
 // verified the link by now; the code only turns that into a session, which
 // needs the cookie of the browser that started the flow.
 export async function GET(request: NextRequest) {
@@ -30,7 +30,6 @@ export async function GET(request: NextRequest) {
 
   logAuthFailure("callback_exchange", error);
   if (isTransient(error)) return toLogin("unreachable");
-  // Opened in another browser. The email itself is confirmed, so a password
-  // sign-in works; a reset can't continue without a session.
-  return toLogin(next === "/reset-password" ? "reset_other_browser" : "confirmed");
+  // Usually opened in another browser than the one that asked for it.
+  return toLogin(next === "/reset-password" ? "reset_other_browser" : "link_expired");
 }

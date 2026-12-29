@@ -1,25 +1,22 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ConfirmForm } from "@/features/auth/ConfirmForm";
-import { nextFromRedirectTo } from "@/lib/safe-next";
+import { ResetLinkForm } from "@/features/auth/ResetLinkForm";
 
 // The address holds a one-time token: keep it out of Referer headers.
 export const metadata: Metadata = { referrer: "no-referrer", robots: { index: false } };
 
-// Where our email templates point. Unlike /auth/callback (PKCE), this works in
-// any browser, so signing up in the installed app and confirming in Safari is fine.
+// Where our password reset email points. Unlike /auth/callback (PKCE), this works
+// in any browser, so asking in the installed app and opening the link in Safari is fine.
 export default async function ConfirmPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token_hash?: string; type?: string; next?: string }>;
+  searchParams: Promise<{ token_hash?: string; type?: string }>;
 }) {
-  const { token_hash, type, next } = await searchParams;
-  if (typeof token_hash !== "string" || (type !== "email" && type !== "recovery")) {
-    redirect("/login?notice=link_expired");
-  }
+  const { token_hash, type } = await searchParams;
+  if (typeof token_hash !== "string" || type !== "recovery") redirect("/login?notice=link_expired");
   return (
     <section className="card text-center">
-      <ConfirmForm tokenHash={token_hash} type={type} next={nextFromRedirectTo(next)} />
+      <ResetLinkForm tokenHash={token_hash} />
     </section>
   );
 }

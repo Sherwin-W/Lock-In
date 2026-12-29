@@ -17,6 +17,7 @@ export class Account {
 
   mailCount = async (): Promise<number> => (await control("mail", { email: this.email })).count;
   outage = (status: number) => control("outage", { email: this.email, status: String(status) });
+  leftUnconfirmed = () => control("unconfirmed", { email: this.email, password: this.password });
   revoke = () => control("revoke", { email: this.email });
   counts = (): Promise<{ refreshes: number; signups: number }> => control("counts", { email: this.email });
 
@@ -38,7 +39,6 @@ export class Account {
     await page.getByLabel("Email").fill(this.email);
     await page.getByLabel("Password", { exact: true }).fill(this.password);
     await page.getByRole("button", { name: "Create account", exact: true }).click();
-    await expect(page.getByText("Check your email")).toBeVisible();
   }
 
   async signIn(page: Page, password = this.password) {
@@ -54,17 +54,14 @@ export class Account {
     await expect(page.locator(`input[value="${this.name}"]`)).toBeVisible();
   }
 
-  /** Create and confirm without a browser. */
+  /** Create without a browser. */
   async exists() {
-    const post = (path: string, body: object) =>
-      fetch(`${STUB_URL}/auth/v1${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", apikey: "test-anon-key" },
-        body: JSON.stringify(body),
-      });
-    await post("/signup", { email: this.email, password: this.password, data: { display_name: this.name } });
-    const { tokenHash } = await this.mail();
-    expect((await post("/verify", { type: "email", token_hash: tokenHash })).status).toBe(200);
+    const response = await fetch(`${STUB_URL}/auth/v1/signup`, {
+      method: "POST",
+      headers: { "content-type": "application/json", apikey: "test-anon-key" },
+      body: JSON.stringify({ email: this.email, password: this.password, data: { display_name: this.name } }),
+    });
+    expect(response.status).toBe(200);
     return this;
   }
 }

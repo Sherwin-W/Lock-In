@@ -20,7 +20,7 @@ export function LoginForm({ next }: { next: string }) {
   const [handled, setHandled] = useState(state);
   if (state !== handled) {
     setHandled(state);
-    if (state.signedUp) setMode("signin");
+    if (state.existing) setMode("signin");
   }
   // A message belongs to the screen it appeared on.
   const [staleState, setStaleState] = useState<AuthState | null>(null);
@@ -73,18 +73,6 @@ export function LoginForm({ next }: { next: string }) {
       <button type="submit" name="intent" value={mode} disabled={pending} className="btn-primary w-full">
         {pending ? "Working…" : SUBMIT[mode]}
       </button>
-      {shown.offerResend && (
-        <button
-          type="submit"
-          name="intent"
-          value="resend"
-          formNoValidate
-          disabled={pending}
-          className="btn-secondary w-full"
-        >
-          Resend confirmation email
-        </button>
-      )}
       {mode === "signin" && (
         <button type="button" onClick={() => show("forgot")} className={LINK}>
           Forgot password?

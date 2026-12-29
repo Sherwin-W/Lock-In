@@ -8,7 +8,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("authMessage", () => {
   it("tells failure kinds apart", () => {
     expect(authMessage(new AuthApiError("x", 400, "invalid_credentials"))).toMatch(/don't match/);
-    expect(authMessage(new AuthApiError("x", 400, "email_not_confirmed"))).toMatch(/isn't confirmed/);
+    expect(authMessage(new AuthApiError("x", 400, "email_not_confirmed"))).toMatch(/never activated/);
     expect(authMessage(new AuthRetryableFetchError("x", 503))).toMatch(/couldn't reach/);
     expect(authMessage(new AuthApiError("x", 429, undefined))).toMatch(/Too many/);
   });

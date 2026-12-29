@@ -27,8 +27,8 @@ const stats: MyStats = {
   today: "2026-03-04", total_points: 14, active_days: 11, current_streak: 2, best_streak: 5, weeks_played: 2,
   first_day: "2026-02-20", cheers_sent: 2, cheers_received: 1, shared_days: 4,
   habits: [
-    { habit_id: "a", label: "Gym", total: 10, week: 2 },
-    { habit_id: "b", label: "Read", total: 4, week: 1 },
+    { habit_id: "a", label: "Gym", total: 10, week: 2, pillar: null },
+    { habit_id: "b", label: "Read", total: 4, week: 1, pillar: null },
   ],
 };
 
@@ -40,6 +40,9 @@ describe("pillarStates", () => {
     expect(by.rest.radius).toBeGreaterThan(0);
     const moved = Object.fromEntries(pillarStates(stats, { a: "rest" }).map((s) => [s.pillar.id, s.points]));
     expect([moved.body, moved.rest]).toEqual([0, 10]);
+    // A saved choice from the server moves it too.
+    const saved = Object.fromEntries(pillarStates({ ...stats, habits: [{ ...stats.habits[0], pillar: "mind" }, stats.habits[1]] }).map((s) => [s.pillar.id, s.points]));
+    expect([saved.body, saved.mind]).toEqual([0, 14]);
   });
 });
 

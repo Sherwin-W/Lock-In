@@ -6,7 +6,7 @@ const UNDATED_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
 const A11Y = ["wcag2a", "wcag2aa", "wcag21aa"];
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "App sections" });
-async function tab(page: Page, name: "Friends" | "League" | "Tasks" | "Wins" | "Stats") {
+async function tab(page: Page, name: "Friends" | "League" | "Tasks" | "Stats" | "Profile") {
   await nav(page).getByRole("button", { name }).click();
   await expect(page).toHaveURL(new RegExp(`tab=${name.toLowerCase()}`));
   await settle(page);
@@ -22,6 +22,13 @@ async function signup(page: Page, name: string, suffix: number) {
   await page.getByLabel("Password", { exact: true }).fill("local-test-password");
   await page.getByRole("button", { name: "Create account", exact: true }).click();
 }
+async function signin(page: Page, name: string, suffix: number, next: string) {
+  await page.goto(`/login?next=${encodeURIComponent(new URL(next).pathname)}`);
+  await page.getByLabel("Email", { exact: true }).fill(`${name.toLowerCase()}-${suffix}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("local-test-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+}
 async function photo(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   const chooser = page.waitForEvent("filechooser");
   await page.locator(".task:not(.task-done)").first().click();
@@ -32,7 +39,7 @@ async function axe(page: Page) {
   return r.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })) }));
 }
 
-test("two friends: league, any-photo check-in, wins, high-five, chat, themes, privacy", async ({ browser }) => {
+test("two friends: check-ins, thumbs, hexagons and privacy, chat, profile, host transfer and delete", async ({ browser }) => {
   const [a, b, c] = await Promise.all([0, 1, 2].map(() => browser.newContext({ viewport: { width: 390, height: 844 } })));
   const [alice, bob, carol] = await Promise.all([a, b, c].map((ctx) => ctx.newPage()));
   const errors: string[] = [];
@@ -76,20 +83,46 @@ test("two friends: league, any-photo check-in, wins, high-five, chat, themes, pr
     await alice.getByRole("button", { name: "Undo this check-in" }).click();
     await expect(alice.locator(".task-done")).toHaveCount(1);
 
-    // Bob sees Alice's photo on the Wins wall and opens it.
-    await tab(bob, "Wins");
+    // Bob sees Alice's photo under League > Wins and gives it a thumbs up.
+    await tab(bob, "League");
     await bob.reload();
+    await bob.getByRole("tab", { name: "Wins" }).click();
     const tile = bob.locator(".win-tile").first();
     await expect(tile.locator("img")).toBeVisible();
     await tile.click();
-    await expect(bob.getByRole("dialog", { name: /Alice's win/ }).locator("img")).toBeVisible();
+    const viewer = bob.getByRole("dialog", { name: /Alice's win/ });
+    await expect(viewer.locator("img")).toBeVisible();
+    await viewer.getByRole("button", { name: /Thumbs up/ }).click();
+    await expect(viewer.getByRole("button", { name: /Thumbs up: counts \(1\)/ })).toHaveAttribute("aria-pressed", "true");
     await bob.keyboard.press("Escape");
 
-    // High-five from the League member sheet.
-    await tab(bob, "League");
+    // Alice sees the count on her own photo (and can't vote on it).
+    await tab(alice, "League");
+    await alice.reload();
+    await alice.getByRole("tab", { name: "Wins" }).click();
+    await alice.locator(".win-tile").first().click();
+    await expect(alice.getByLabel("1 thumbs up, 0 thumbs down from your league")).toBeVisible();
+    await expect(alice.getByRole("button", { name: /Thumbs up/ })).toHaveCount(0);
+    await alice.keyboard.press("Escape");
+
+    // Bob opens Alice's hexagon from her member sheet; high-fives her.
+    await bob.getByRole("tab", { name: "Members" }).click();
+    await bob.locator(".member").filter({ hasText: "Alice" }).click();
+    await bob.getByRole("button", { name: "View hexagon" }).click();
+    await expect(bob.getByRole("group", { name: /Alice's pillars/ })).toBeVisible();
+    await bob.keyboard.press("Escape");
     await bob.locator(".member").filter({ hasText: "Alice" }).click();
     await bob.getByRole("button", { name: "High-five", exact: true }).click();
     await expect(bob.getByRole("button", { name: "High-five sent" })).toBeVisible();
+    await bob.keyboard.press("Escape");
+
+    // Alice makes her hexagon private in Profile; Bob now sees that.
+    await tab(alice, "Profile");
+    await alice.getByRole("switch", { name: /Show my hexagon/ }).click();
+    await expect(alice.getByRole("switch", { name: /Show my hexagon/ })).toHaveAttribute("aria-checked", "false");
+    await bob.locator(".member").filter({ hasText: "Alice" }).click();
+    await bob.getByRole("button", { name: "View hexagon" }).click();
+    await expect(bob.getByText("Alice keeps their hexagon private.")).toBeVisible();
     await bob.keyboard.press("Escape");
 
     // Friends + device-only chat that survives a reload.
@@ -102,18 +135,49 @@ test("two friends: league, any-photo check-in, wins, high-five, chat, themes, pr
     await alice.reload();
     await expect(alice.locator(".chat-row").filter({ hasText: "You: Gym at 6?" })).toBeVisible();
 
-    // Stats: hexagon, pillar sheet, numbers; theme persists across reloads.
+    // Stats: info markers, evolution sheet, numbers.
     await tab(alice, "Stats");
-    await expect(alice.getByRole("group", { name: /Pillars:/ })).toBeVisible();
-    await alice.locator(".pillar-card").first().click();
+    await expect(alice.getByRole("group", { name: /Your pillars/ })).toBeVisible();
+    await alice.getByRole("button", { name: "What counts toward Body" }).first().click();
+    await expect(alice.getByRole("heading", { name: "What counts: Body" })).toBeVisible();
+    await expect(alice.getByText("Run, walk or 10k steps")).toBeVisible();
+    await alice.keyboard.press("Escape");
+    await alice.locator(".pillar-main").first().click();
     await expect(alice.getByRole("heading", { name: /Evolution/i })).toBeVisible();
     await alice.keyboard.press("Escape");
     await alice.getByRole("tab", { name: "Numbers" }).click();
     await expect(alice.getByText("All-time LP")).toBeVisible();
-    await alice.getByRole("button", { name: "Appearance" }).click();
+
+    // Profile: theme persists; sign out lives here and asks first.
+    await tab(alice, "Profile");
+    await alice.getByRole("button", { name: /^Theme/ }).click();
     await alice.getByRole("radio", { name: /Midnight/ }).click();
     await alice.reload();
     await expect(alice.locator("html")).toHaveAttribute("data-theme", "midnight");
+    await expect(alice.locator(".site-header").getByRole("button", { name: "Sign out" })).toHaveCount(0);
+    await alice.getByRole("button", { name: "Sign out" }).click();
+    await alice.getByRole("dialog", { name: "Sign out?" }).getByRole("button", { name: "Sign out" }).click();
+    await expect(alice).toHaveURL(/\/login/);
+    await signin(alice, "Alice", suffix, leagueUrl);
+
+    // Host controls: Alice hands the league to Bob (recommended), Bob deletes it.
+    await tab(alice, "League");
+    await alice.getByRole("button", { name: "League options" }).click();
+    await alice.getByRole("button", { name: /^Manage/ }).click();
+    await alice.getByRole("button", { name: "Transfer to Bob" }).click();
+    await alice.getByRole("button", { name: "Yes, transfer" }).click();
+    await expect(alice.getByRole("button", { name: "Invite", exact: true })).toHaveCount(0);
+    await bob.reload();
+    await expect(bob.getByRole("button", { name: "Invite", exact: true })).toBeVisible();
+    await bob.getByRole("button", { name: "League options" }).click();
+    await bob.getByRole("button", { name: /^Manage/ }).click();
+    await bob.getByRole("button", { name: "I want to delete the league instead" }).click();
+    const del = bob.getByRole("button", { name: "Delete league for everyone" });
+    await expect(del).toBeDisabled();
+    await bob.getByLabel(/to confirm/).fill("Lock in crew");
+    await del.click();
+    await expect(bob.getByRole("heading", { name: "Your leagues" })).toBeVisible();
+    expect((await alice.goto(leagueUrl))?.status()).toBe(404);
 
     // Outsider gets a real 404.
     await carol.goto("/login");
@@ -134,8 +198,8 @@ for (const width of [320, 390, 768, 1440]) {
     await page.goto("/login");
     await page.getByRole("button", { name: "Try as Alex", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-    for (const [name, subs] of [["Tasks", ["Daily", "Weekly"]], ["Friends", ["Chats", "Quick Add"]], ["League", ["Members", "Chat", "Ranks"]],
-      ["Wins", []], ["Stats", ["Hexagon", "Numbers"]]] as const) {
+    for (const [name, subs] of [["Tasks", ["Daily", "Weekly"]], ["Friends", ["Chats", "Quick Add"]], ["League", ["Members", "Wins", "Chat", "Ranks"]],
+      ["Stats", ["Hexagon", "Numbers"]], ["Profile", []]] as const) {
       await tab(page, name);
       for (const sub of subs.length ? subs : [null]) {
         if (sub) { await page.getByRole("tab", { name: new RegExp(`^${sub}`) }).click(); await settle(page); }

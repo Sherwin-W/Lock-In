@@ -12,8 +12,8 @@ import LeagueSkeleton from "@/components/LeagueSkeleton";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function LeagueContent({ id, name, timeZone, createdBy, userId, tab }: {
-  id: string; name: string; timeZone: string; createdBy: string; userId: string; tab: TabId;
+async function LeagueContent({ id, name, timeZone, createdBy, userId, tab, leagueView }: {
+  id: string; name: string; timeZone: string; createdBy: string; userId: string; tab: TabId; leagueView?: "wins";
 }) {
   const client = await createClient();
   const [snap, stats, friends, leagues, profile] = await Promise.all([
@@ -37,7 +37,7 @@ async function LeagueContent({ id, name, timeZone, createdBy, userId, tab }: {
     initial={snapshot} initialStats={stats.data as MyStats} initialFriends={(friends.data ?? []) as Friend[]}
     leagues={(leagues.data ?? []).map((l) => ({ id: l.id as string, name: l.name as string }))}
     invite={isOwner ? <InviteCard leagueId={id} origin={origin} initialToken={token} /> : null}
-    inviteUrl={token ? `${origin}/invite/${token}` : null} localDemo={isLocalMode()} initialTab={tab} />;
+    inviteUrl={token ? `${origin}/invite/${token}` : null} localDemo={isLocalMode()} initialTab={tab} initialLeagueView={leagueView} />;
 }
 
 export default async function LeaguePage({ params, searchParams }: {
@@ -50,9 +50,10 @@ export default async function LeaguePage({ params, searchParams }: {
   const { data: league } = await client.from("leagues").select("id, name, time_zone, created_by").eq("id", id).maybeSingle();
   // Resolve membership before streaming, preserving a real HTTP 404 for outsiders.
   if (!league || !auth.user) notFound();
-  const initialTab = (TAB_IDS as readonly string[]).includes(tab ?? "") ? tab as TabId : "tasks";
+  // ?tab=wins (old links) opens League's Wins section.
+  const initialTab = tab === "wins" ? "league" : (TAB_IDS as readonly string[]).includes(tab ?? "") ? tab as TabId : "tasks";
   return <Suspense fallback={<LeagueSkeleton />}>
     <LeagueContent id={id} name={league.name ?? "Your league"} timeZone={league.time_zone ?? "UTC"}
-      createdBy={league.created_by} userId={auth.user.id} tab={initialTab} />
+      createdBy={league.created_by} userId={auth.user.id} tab={initialTab} leagueView={tab === "wins" ? "wins" : undefined} />
   </Suspense>;
 }

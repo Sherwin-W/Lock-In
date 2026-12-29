@@ -4,7 +4,6 @@ import "./globals.css";
 import "./app.css";
 import { THEME_BOOT } from "@/features/app/theme";
 import { getUser } from "@/lib/supabase/server";
-import { signOut } from "@/features/auth/actions";
 import { isLocalMode } from "@/lib/local/mode";
 import { startLocalDemo } from "@/lib/local/demo-actions";
 import { RankCrest } from "@/components/RankCrest";
@@ -37,7 +36,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <nav className="header-nav" aria-label="Main navigation">
         {user && <Link href="/">Your leagues</Link>}
         {portfolio && <a href={portfolio} className="optional-nav">Portfolio ↗</a>}
-        {user && <form action={signOut}><button type="submit" className="text-button">Sign out</button></form>}
+
       </nav>
     </header>
     <main id="main" className="app-shell">

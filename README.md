@@ -227,6 +227,7 @@ Run one with `npx playwright test --project=app`. Neither is part of `npm run ch
 
 `npm test` runs `tests/db/*.test.ts` (league, verification in strict mode, weekly, social, tabs: relaxed proof, `my_stats`, `my_friends`) against an in-process Postgres (PGlite) that applies every migration from `supabase/migrations` over a tiny stand-in for Supabase's `auth` schema, roles and storage tables, with a pinnable clock (`tests/db/harness.ts`). It covers: league creation validation, join idempotency, invite revocation, check-in repeat/undo, time-zone day computation, Monday boundary, tie ranking and zero members, third-account isolation, direct-write denial, and grants on internal functions. The verification suite covers photo dates across zones and offsets, the 02:00 grace window, reused and foreign photos, challenge eligibility and windows, blind votes, majority/tie/quorum outcomes, appeals, trust scoring, two-person leagues and storage policies. Plain unit tests cover redirect sanitising, week formatting, EXIF parsing, pillars and weekly quests, auth messages and PWA platform detection.
 
+
 The harness is a stand-in, so also confirm against real Supabase when you change policies: `npx supabase db reset` then run the smoke test above.
 
 ## Working together

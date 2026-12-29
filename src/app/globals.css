@@ -281,7 +281,6 @@ button:disabled { cursor: wait; opacity: .6; }
 .creature-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .creature-row figure { text-align: center; font-size: 12px; margin: 0; }
 
-/* PWA: keep clear of the notch and side insets; the tab bar handles the bottom. */
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 .update-notice { position: fixed; inset-inline: 0; bottom: 0; z-index: 50; pointer-events: none;
   padding: 0 calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left)); }

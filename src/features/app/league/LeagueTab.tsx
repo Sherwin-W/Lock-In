@@ -12,18 +12,25 @@ import type { FeedItem } from "@/features/review/types";
 import { formatWeekRange } from "@/features/leaderboard/format";
 import { AppIcon, Avatar, Segmented, Sheet, useNow } from "../ui";
 import { ChatThread, type ChatMessage } from "../friends/ChatThread";
+import { deleteLeague, transferLeague } from "../actions";
+import { MemberHexagonSheet } from "../stats/MemberHexagon";
+import { WinsWall, type ReactFn } from "../wins/WinsWall";
 import type { LeagueSummary } from "../types";
 
-type View = "members" | "chat" | "ranks";
+export type LeagueView = "members" | "wins" | "chat" | "ranks";
 type Member = WeekState["members"][number];
 
-export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week, feed, leagues, invite, socialPending, onSocial, onMessage }: {
+export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week, feed, urls, today, leagues, invite, socialPending, onSocial, onMessage,
+  onReact, pendingReact, initialView = "members" }: {
   leagueId: string; leagueName: string; timeZone: string; createdBy: string; me: { id: string; name: string };
-  week: WeekState; feed: FeedItem[]; leagues: LeagueSummary[]; invite: React.ReactNode;
+  week: WeekState; feed: FeedItem[]; urls: Record<string, string>; today: string; leagues: LeagueSummary[]; invite: React.ReactNode;
   socialPending: boolean; onSocial: SocialAction; onMessage: (userId: string) => void;
+  onReact: ReactFn; pendingReact: string | null; initialView?: LeagueView;
 }) {
-  const [view, setView] = useState<View>("members");
-  const [sheet, setSheet] = useState<"menu" | "invite" | null>(null);
+  const [view, setView] = useState<LeagueView>(initialView);
+  const [sheet, setSheet] = useState<"menu" | "invite" | "manage" | null>(null);
+  const [hexFor, setHexFor] = useState<{ user_id: string; display_name: string } | null>(null);
+  const isHost = createdBy === me.id;
   const [member, setMember] = useState<Member | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const now = useNow();
@@ -61,7 +68,9 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
     </section>
 
     <Segmented label="League view" value={view} onChange={setView}
-      options={[{ id: "members", label: "Members" }, { id: "chat", label: "Chat" }, { id: "ranks", label: "Ranks" }]} />
+      options={[{ id: "members", label: "Members" }, { id: "wins", label: "Wins" }, { id: "chat", label: "Chat" }, { id: "ranks", label: "Ranks" }]} />
+
+    {view === "wins" && <WinsWall items={feed} urls={urls} today={today} onReact={onReact} pendingReact={pendingReact} />}
 
     {view === "members" && <section className="panel">
       <div className="panel-row"><h2 className="panel-title">This week</h2><span className="tab-kicker">{formatWeekRange(week.week_start, week.week_end)}</span></div>
@@ -107,15 +116,26 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
     <Sheet open={!!member} onClose={() => setMember(null)} title={member?.display_name ?? ""}>
       {member && <MemberSheet member={member} week={week} leader={member.user_id === createdBy} pending={socialPending}
         onCheer={() => onSocial("cheer", () => sendCheer(leagueId, member.user_id))}
-        onMessage={() => { onMessage(member.user_id); setMember(null); }} />}
+        onMessage={() => { onMessage(member.user_id); setMember(null); }}
+        onHexagon={() => { setHexFor({ user_id: member.user_id, display_name: member.display_name }); setMember(null); }} />}
     </Sheet>
     <Sheet open={sheet === "invite"} onClose={() => setSheet(null)} title="Invite friends">{invite}</Sheet>
-    <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} title="Leagues"><LeagueMenu current={leagueId} leagues={leagues} /></Sheet>
+    <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} title="Leagues">
+      {isHost && <button type="button" className="setting-row mb-2" onClick={() => setSheet("manage")}>
+        <span className="setting-icon"><AppIcon name="crown" size={18} /></span>
+        <span className="min-w-0 flex-1 text-left"><strong className="block">Manage {leagueName}</strong><small className="muted-2">Transfer hosting or delete the league</small></span>
+        <AppIcon name="chevron" size={16} /></button>}
+      <LeagueMenu current={leagueId} leagues={leagues} />
+    </Sheet>
+    <Sheet open={sheet === "manage"} onClose={() => setSheet(null)} title={`Manage ${leagueName}`} tall>
+      <ManageLeague leagueId={leagueId} leagueName={leagueName} members={members.filter((m) => !m.is_me)} onDone={() => setSheet(null)} />
+    </Sheet>
+    <MemberHexagonSheet leagueId={leagueId} member={hexFor} onClose={() => setHexFor(null)} />
   </div>;
 }
 
-function MemberSheet({ member, week, leader, pending, onCheer, onMessage }: {
-  member: Member; week: WeekState; leader: boolean; pending: boolean; onCheer: () => void; onMessage: () => void;
+function MemberSheet({ member, week, leader, pending, onCheer, onMessage, onHexagon }: {
+  member: Member; week: WeekState; leader: boolean; pending: boolean; onCheer: () => void; onMessage: () => void; onHexagon: () => void;
 }) {
   const r = rankProgress(member.points, week.habit_count);
   const sent = week.social?.sent.includes(member.user_id);
@@ -127,10 +147,13 @@ function MemberSheet({ member, week, leader, pending, onCheer, onMessage }: {
       <div className="tile"><span className="tile-label">Today</span><strong className="tile-value">{member.today_points}/{week.habit_count}</strong></div>
       <div className="tile"><span className="tile-label">Active days</span><strong className="tile-value">{member.active_days}</strong></div>
     </div>
-    {!member.is_me && <div className="flex gap-2 justify-center">
-      <button type="button" className={`pill-btn ${sent ? "on" : ""}`} disabled={sent || pending} onClick={onCheer}><AppIcon name="hand" size={16} />{sent ? "High-five sent" : "High-five"}</button>
-      <button type="button" className="pill-btn accent" onClick={onMessage}><AppIcon name="friends" size={16} />Message</button>
-    </div>}
+    <div className="flex flex-wrap gap-2 justify-center">
+      <button type="button" className="pill-btn" onClick={onHexagon}><AppIcon name="stats" size={16} />View hexagon</button>
+      {!member.is_me && <>
+        <button type="button" className={`pill-btn ${sent ? "on" : ""}`} disabled={sent || pending} onClick={onCheer}><AppIcon name="hand" size={16} />{sent ? "High-five sent" : "High-five"}</button>
+        <button type="button" className="pill-btn accent" onClick={onMessage}><AppIcon name="friends" size={16} />Message</button>
+      </>}
+    </div>
   </div>;
 }
 
@@ -158,5 +181,72 @@ function LeagueMenu({ current, leagues }: { current: string; leagues: LeagueSumm
     </form>
     {error && <p role="alert" className="small text-red-600 mt-2">{error}</p>}
     <Link href="/#create-league" className="btn-ghost mt-4"><AppIcon name="plus" size={16} />Start a new league</Link>
+  </div>;
+}
+
+/** Host controls. Transfer is the recommended path; delete needs the league's name typed. */
+function ManageLeague({ leagueId, leagueName, members, onDone }: {
+  leagueId: string; leagueName: string; members: Member[]; onDone: () => void;
+}) {
+  const router = useRouter();
+  const [to, setTo] = useState(members[0]?.user_id ?? "");
+  const [confirmTransfer, setConfirmTransfer] = useState(false);
+  const [showDelete, setShowDelete] = useState(members.length === 0);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState<"transfer" | "delete" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const target = members.find((m) => m.user_id === to);
+
+  async function transfer() {
+    if (!target) return;
+    setBusy("transfer"); setError(null);
+    try {
+      const res = await transferLeague(leagueId, target.user_id);
+      if (!res.ok) return setError(res.error);
+      onDone(); router.refresh();
+    } catch { setError("Couldn't connect. Please try again."); } finally { setBusy(null); }
+  }
+  async function remove() {
+    setBusy("delete"); setError(null);
+    try {
+      const res = await deleteLeague(leagueId, typed);
+      if (!res.ok) return setError(res.error);
+      router.push("/"); router.refresh();
+    } catch { setError("Couldn't connect. Please try again."); } finally { setBusy(null); }
+  }
+
+  return <div className="manage">
+    <section className="manage-card recommended">
+      <p className="manage-badge"><AppIcon name="sparkle" size={14} /> Recommended</p>
+      <h3>Transfer hosting</h3>
+      <p className="small muted-2">Hand {leagueName} to another member. Everyone keeps their check-ins, photos and crests, and you stay in the league as a member.</p>
+      {members.length ? <>
+        <label className="block mt-3"><span className="label">New host</span>
+          <select className="field" value={to} onChange={(e) => { setTo(e.target.value); setConfirmTransfer(false); }}>
+            {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.display_name}</option>)}
+          </select></label>
+        {!confirmTransfer
+          ? <button type="button" className="btn-solid mt-3 w-full" onClick={() => setConfirmTransfer(true)}><AppIcon name="crown" size={16} />Transfer to {target?.display_name}</button>
+          : <div className="confirm-box">
+            <p className="small"><strong>{target?.display_name}</strong> becomes the host. Only they can invite people, manage or delete the league after this.</p>
+            <div className="flex gap-2 mt-2">
+              <button type="button" className="btn-solid flex-1" disabled={!!busy} onClick={transfer}>{busy === "transfer" ? "Transferring…" : "Yes, transfer"}</button>
+              <button type="button" className="btn-ghost flex-1" disabled={!!busy} onClick={() => setConfirmTransfer(false)}>Cancel</button>
+            </div>
+          </div>}
+      </> : <p className="small mt-2">Nobody else is in this league yet, so there&apos;s no one to hand it to.</p>}
+    </section>
+
+    {!showDelete ? <button type="button" className="text-btn danger-text mt-4" onClick={() => setShowDelete(true)}>I want to delete the league instead</button>
+      : <section className="manage-card danger">
+        <h3><AppIcon name="trash" size={18} /> Delete league</h3>
+        <p className="small">This permanently removes {leagueName} for everyone{members.length ? ` (${members.length} other ${members.length === 1 ? "member" : "members"})` : ""}: every check-in, photo, chat activity and crest. It can&apos;t be undone.</p>
+        {members.length > 0 && <p className="small advise"><AppIcon name="info" size={14} /> We advise transferring instead, so your friends keep their progress.</p>}
+        <label className="block mt-3"><span className="label">Type <strong>{leagueName}</strong> to confirm</span>
+          <input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
+        <button type="button" className="btn-ghost danger mt-3" disabled={!!busy || typed.trim().toLowerCase() !== leagueName.trim().toLowerCase()} onClick={remove}>
+          {busy === "delete" ? "Deleting…" : "Delete league for everyone"}</button>
+      </section>}
+    {error && <p role="alert" className="form-error mt-3">{error}</p>}
   </div>;
 }

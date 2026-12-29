@@ -1,42 +1,43 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { RankCrest } from "@/components/RankCrest";
-import { DisplayNameForm } from "@/features/league/DisplayNameForm";
 import { rankProgress, LP_PER_CHECKIN } from "@/features/progression/ranks";
 import type { WeekState } from "@/features/progression/types";
-import { AppIcon, Avatar, Segmented, Sheet, shortDate, useDeviceState } from "../ui";
-import { THEMES, THEME_KEY, type ThemeId } from "../theme";
+import { setHabitPillar } from "../actions";
+import { Segmented, Sheet, shortDate } from "../ui";
 import type { MyStats } from "../types";
 import { Hexagon } from "./Hexagon";
+import { HABIT_PILLARS, PillarInfoSheet, PillarLegend } from "./PillarInfo";
 import { PillarCreature } from "./PillarCreature";
-import { PILLARS, STAGE_AT, guessPillar, pillarStates, type PillarId, type PillarState } from "./pillars";
+import { STAGE_AT, guessPillar, pillarStates, type PillarState } from "./pillars";
 
 type View = "hexagon" | "numbers";
 
-export function StatsTab({ leagueId, me, stats, week }: {
-  leagueId: string; me: { id: string; name: string }; stats: MyStats; week: WeekState;
+export function StatsTab({ stats, week, onStats, onError }: {
+  stats: MyStats; week: WeekState; onStats: (s: MyStats) => void; onError: (msg: string) => void;
 }) {
   const [view, setView] = useState<View>("hexagon");
-  const [overrides, setOverrides] = useDeviceState<Record<string, PillarId>>(`hl-pillars-${leagueId}`, {});
-  const states = useMemo(() => pillarStates(stats, overrides), [stats, overrides]);
+  const states = useMemo(() => pillarStates(stats), [stats]);
   const [picked, setPicked] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<"theme" | "name" | null>(null);
+  const [info, setInfo] = useState<number | null>(null);
   const myWeek = week.members.find((m) => m.is_me);
   const rank = rankProgress(myWeek?.points ?? 0, week.habit_count);
   const strongest = [...states].sort((a, b) => b.points - a.points)[0];
 
+  async function move(habitId: string, pillar: string) {
+    const before = stats;
+    const guess = guessPillar(stats.habits.find((h) => h.habit_id === habitId)?.label ?? "");
+    const saved = pillar === guess ? null : pillar;
+    onStats({ ...stats, habits: stats.habits.map((h) => h.habit_id === habitId ? { ...h, pillar: saved as MyStats["habits"][number]["pillar"] } : h) });
+    const res = await setHabitPillar(habitId, saved);
+    if (!res.ok) { onStats(before); onError(res.error); }
+  }
+
   return <div className="tab-page">
-    <header className="profile-head">
-      <button type="button" className="profile-avatar" onClick={() => setSheet("name")} aria-label="Edit your display name">
-        <Avatar name={me.name} seed={me.id} size={64} ring="var(--accent)" />
-      </button>
-      <div className="min-w-0 flex-1">
-        <h1 className="tab-title">{me.name}</h1>
-        <p className="tab-sub">{rank.rank.name} · {rank.lp} LP this week</p>
-      </div>
+    <header className="tab-head">
+      <div className="min-w-0"><p className="tab-kicker">{rank.rank.name} · {rank.lp} LP this week</p><h1 className="tab-title">Stats</h1></div>
       <RankCrest level={rank.index} size={46} />
-      <button type="button" className="icon-btn" onClick={() => setSheet("theme")} aria-label="Appearance"><AppIcon name="gear" /></button>
     </header>
 
     <Segmented label="Stats view" value={view} onChange={setView}
@@ -44,32 +45,31 @@ export function StatsTab({ leagueId, me, stats, week }: {
 
     {view === "hexagon" ? <>
       <section className="panel hex-panel">
-        <Hexagon states={states} onPick={setPicked} />
+        <Hexagon states={states} onPick={setPicked} onInfo={setInfo} label="Your pillars" />
         <p className="hex-caption">{strongest.points > 0
           ? <>Strongest: <strong style={{ color: strongest.pillar.deep }}>{strongest.pillar.name}</strong> · {strongest.pillar.stages[strongest.stage]}</>
-          : "Check in to hatch your first creature."}</p>
+          : "Check in to hatch your first creature."}<br /><span className="tiny">Tap a pillar&apos;s name to see what counts.</span></p>
       </section>
       <div className="pillar-grid">
-        {states.map((s, i) => <button key={s.pillar.id} type="button" className="pillar-card" onClick={() => setPicked(i)}
+        {states.map((s, i) => <div key={s.pillar.id} className="pillar-card"
           style={{ ["--p" as string]: s.pillar.color, ["--pl" as string]: s.pillar.light, ["--pd" as string]: s.pillar.deep }}>
-          <PillarCreature pillar={s.pillar.id} stage={s.stage} size={62} />
-          <span className="pillar-meta">
-            <span className="pillar-name">{s.pillar.name}</span>
-            <span className="pillar-stage">{s.pillar.stages[s.stage]} <small>Lv {s.stage + 1}</small></span>
-            <span className="mini-track"><span style={{ width: `${Math.round(s.progress * 100)}%` }} /></span>
-            <span className="pillar-next">{s.next === null ? "Max form" : `${s.points}/${s.next}`}</span>
-          </span>
-        </button>)}
+          <button type="button" className="pillar-main" onClick={() => setPicked(i)} aria-label={`${s.pillar.name}: ${s.pillar.stages[s.stage]}, level ${s.stage + 1}. Open evolution`}>
+            <PillarCreature pillar={s.pillar.id} stage={s.stage} size={62} />
+            <span className="pillar-meta">
+              <span className="pillar-name">{s.pillar.name}</span>
+              <span className="pillar-stage">{s.pillar.stages[s.stage]} <small>Lv {s.stage + 1}</small></span>
+              <span className="mini-track"><span style={{ width: `${Math.round(s.progress * 100)}%` }} /></span>
+              <span className="pillar-next">{s.next === null ? "Max form" : `${s.points}/${s.next}`}</span>
+            </span>
+          </button>
+          <button type="button" className="pillar-i" onClick={() => setInfo(i)} aria-label={`What counts toward ${s.pillar.name}`}>i</button>
+        </div>)}
       </div>
+      <details className="panel legend-panel"><summary>What grows each pillar</summary><PillarLegend states={states} onInfo={setInfo} /></details>
     </> : <Numbers stats={stats} week={week} />}
 
-    <PillarSheet state={picked === null ? null : states[picked]} onClose={() => setPicked(null)}
-      habits={stats.habits} overrides={overrides} onMove={(habitId, to) => setOverrides((o) => ({ ...o, [habitId]: to }))} />
-
-    <Sheet open={sheet === "theme"} onClose={() => setSheet(null)} title="Appearance"><ThemePicker /></Sheet>
-    <Sheet open={sheet === "name"} onClose={() => setSheet(null)} title="How friends see you">
-      <DisplayNameForm current={me.name} />
-    </Sheet>
+    <EvolutionSheet state={picked === null ? null : states[picked]} onClose={() => setPicked(null)} habits={stats.habits} onMove={move} />
+    <PillarInfoSheet state={info === null ? null : states[info]} habits={stats.habits} onClose={() => setInfo(null)} />
   </div>;
 }
 
@@ -111,14 +111,13 @@ function Numbers({ stats, week }: { stats: MyStats; week: WeekState }) {
   </>;
 }
 
-function PillarSheet({ state, onClose, habits, overrides, onMove }: {
-  state: PillarState | null; onClose: () => void; habits: MyStats["habits"];
-  overrides: Record<string, PillarId>; onMove: (habitId: string, to: PillarId) => void;
+function EvolutionSheet({ state, onClose, habits, onMove }: {
+  state: PillarState | null; onClose: () => void; habits: MyStats["habits"]; onMove: (habitId: string, to: string) => void;
 }) {
   if (!state) return null;
   const p = state.pillar;
   const habitPillar = p.id !== "heart" && p.id !== "grit";
-  const mine = habits.filter((h) => (overrides[h.habit_id] ?? guessPillar(h.label)) === p.id);
+  const mine = habits.filter((h) => (h.pillar ?? guessPillar(h.label)) === p.id);
   return <Sheet open onClose={onClose} title={`${p.name} · ${p.stages[state.stage]}`} tall>
     <div className="pillar-hero" style={{ background: p.light }}>
       <PillarCreature pillar={p.id} stage={state.stage} size={140} />
@@ -130,29 +129,16 @@ function PillarSheet({ state, onClose, habits, overrides, onMove }: {
       <PillarCreature pillar={p.id} stage={i} size={54} locked={i > state.stage} title={i > state.stage ? `Locked form ${i + 1}` : undefined} />
       <span>{i > state.stage ? "???" : name}</span><small>{STAGE_AT[i]} pts</small>
     </li>)}</ol>
-    <h3 className="sheet-sub">What feeds it</h3>
-    {habitPillar ? <>
+    {habitPillar && <>
+      <h3 className="sheet-sub">Your habits here</h3>
       {mine.length ? <ul className="feed-list">{mine.map((h) => <li key={h.habit_id}>
         <span>{h.label}</span>
         <label className="move-select"><span className="sr-only">Move {h.label} to another pillar</span>
-          <select value={p.id} onChange={(e) => onMove(h.habit_id, e.target.value as PillarId)}>
-            {PILLARS.filter((x) => x.id !== "heart" && x.id !== "grit").map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          <select value={p.id} onChange={(e) => onMove(h.habit_id, e.target.value)}>
+            {HABIT_PILLARS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select></label>
       </li>)}</ul> : <p className="small muted-2">No habits here yet. Move one in from another pillar.</p>}
-      <p className="tiny muted-2 mt-2">Habits are placed by their name. Use the menu to move one; that choice is saved on this device.</p>
-    </> : <ul className="feed-list">{state.sources.map((s) => <li key={s}><span>{s}</span></li>)}</ul>}
+      <p className="tiny muted-2 mt-2">Moving a habit is saved to your account, so friends see the same hexagon you do.</p>
+    </>}
   </Sheet>;
-}
-
-export function ThemePicker() {
-  const [theme, setTheme] = useDeviceState<ThemeId>(THEME_KEY, "cream");
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  return <div className="theme-list" role="radiogroup" aria-label="Colour theme">
-    {THEMES.map((t) => <button key={t.id} type="button" role="radio" aria-checked={theme === t.id}
-      className={`theme-option ${theme === t.id ? "on" : ""}`} onClick={() => setTheme(t.id)}>
-      <span className="swatches">{t.swatch.map((c) => <span key={c} style={{ background: c }} />)}</span>
-      <span className="min-w-0 flex-1 text-left"><strong>{t.name}</strong><small>{t.note}</small></span>
-      {theme === t.id && <AppIcon name="check" size={18} />}
-    </button>)}
-  </div>;
 }

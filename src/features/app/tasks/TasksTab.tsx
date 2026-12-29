@@ -10,6 +10,7 @@ import type { WeekState } from "@/features/progression/types";
 import type { FeedItem } from "@/features/review/types";
 import { AppIcon, Segmented, Sheet } from "../ui";
 import { weeklyQuests } from "./weekly";
+import { Thumbs } from "../wins/WinsWall";
 
 type View = "daily" | "weekly";
 
@@ -102,6 +103,7 @@ export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingI
           ? <img src={photoFor(open.habit.checkin_id)} alt={`Your photo for ${open.habit.label}`} className="done-photo" />
           : <div className="done-photo empty"><AppIcon name="check" size={32} /></div>}
         <p className="small muted-2">Counted for {open.date}. +{LP_PER_CHECKIN} LP.</p>
+        {(() => { const item = feed.find((f) => f.checkin_id === open.habit.checkin_id); return item ? <Thumbs item={item} onReact={async () => {}} pending /> : null; })()}
         {open.habit.status === "clear" || open.habit.status === null
           ? <button type="button" className="btn-ghost danger" disabled={!!pendingId}
             onClick={async () => { await onToggle(open.habit.habit_id, open.date); setOpen(null); }}>Undo this check-in</button>

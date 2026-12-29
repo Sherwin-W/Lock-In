@@ -8,27 +8,27 @@ import { getLeagueSnapshot, type LeagueSnapshot } from "@/features/progression/a
 import type { SocialAction } from "@/features/progression/PlanCard";
 import { RANKS, rankProgress } from "@/features/progression/ranks";
 import { friendlyError } from "@/lib/result";
-import { getMyFriends, getMyStats } from "./actions";
+import { getMyFriends, getMyStats, reactToProof } from "./actions";
 import { FriendsTab } from "./friends/FriendsTab";
-import { LeagueTab } from "./league/LeagueTab";
+import { LeagueTab, type LeagueView } from "./league/LeagueTab";
+import { ProfileTab } from "./profile/ProfileTab";
 import { StatsTab } from "./stats/StatsTab";
 import { TasksTab } from "./tasks/TasksTab";
 import { AppIcon, type IconName } from "./ui";
-import { WinsTab } from "./wins/WinsTab";
 import type { Friend, LeagueSummary, MyStats, TabId } from "./types";
 
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: "friends", label: "Friends", icon: "friends" },
   { id: "league", label: "League", icon: "league" },
   { id: "tasks", label: "Tasks", icon: "tasks" },
-  { id: "wins", label: "Wins", icon: "wins" },
   { id: "stats", label: "Stats", icon: "stats" },
+  { id: "profile", label: "Profile", icon: "profile" },
 ];
 
 export function AppShell(props: {
   leagueId: string; leagueName: string; timeZone: string; createdBy: string; me: { id: string; name: string };
   initial: LeagueSnapshot; initialStats: MyStats; initialFriends: Friend[]; leagues: LeagueSummary[];
-  invite: React.ReactNode; inviteUrl: string | null; localDemo: boolean; initialTab: TabId;
+  invite: React.ReactNode; inviteUrl: string | null; localDemo: boolean; initialTab: TabId; initialLeagueView?: LeagueView;
 }) {
   const { leagueId, me } = props;
   const [tab, setTab] = useState<TabId>(props.initialTab);
@@ -40,6 +40,8 @@ export function AppShell(props: {
   const [toast, setToast] = useState<{ text: string; tone: "good" | "bad" } | null>(null);
   const [promotion, setPromotion] = useState<number | null>(null);
   const [openChat, setOpenChat] = useState<string | null>(null);
+  const [pendingReact, setPendingReact] = useState<string | null>(null);
+  const [hexagonPublic, setHexagonPublic] = useState(props.initialStats.hexagon_public ?? true);
   const busy = useRef(false);
   const revision = useRef(0);
   const week = snapshot.week;
@@ -121,6 +123,29 @@ export function AppShell(props: {
     finally { busy.current = false; setSocialPending(false); }
   };
 
+  // Thumbs on photos: optimistic, then the server's counts.
+  async function react(checkinId: string, vote: 1 | -1 | 0) {
+    if (pendingReact) return;
+    const patch = (r: (typeof snapshot.feed)[number]["reactions"]) =>
+      setSnapshot((s) => ({ ...s, feed: s.feed.map((f) => f.checkin_id === checkinId ? { ...f, reactions: r } : f) }));
+    const item = snapshot.feed.find((f) => f.checkin_id === checkinId);
+    if (!item) return;
+    const before = item.reactions ?? { up: 0, down: 0, mine: null };
+    const after = { ...before };
+    if (before.mine === 1) after.up -= 1;
+    if (before.mine === -1) after.down -= 1;
+    if (vote === 1) after.up += 1;
+    if (vote === -1) after.down += 1;
+    after.mine = vote === 0 ? null : vote;
+    revision.current += 1; setPendingReact(checkinId); patch(after);
+    try {
+      const res = await reactToProof(checkinId, vote);
+      if (res.ok) patch(res.data); else { patch(before); setToast({ text: res.error, tone: "bad" }); }
+    } catch { patch(before); setToast({ text: "Couldn’t connect. Please try again.", tone: "bad" }); }
+    finally { setPendingReact(null); }
+  }
+  const showError = (text: string) => setToast({ text, tone: "bad" });
+
   return <div className="app" data-tab={tab}>
     <div className="app-body">
       {tab === "tasks" && <TasksTab leagueId={leagueId} today={snapshot.today} week={week} feed={snapshot.feed} urls={snapshot.urls}
@@ -129,10 +154,12 @@ export function AppShell(props: {
         today={snapshot.today.date} inviteUrl={props.inviteUrl} localDemo={props.localDemo} socialPending={socialPending} onSocial={social}
         openChat={openChat} setOpenChat={setOpenChat} />}
       {tab === "league" && <LeagueTab leagueId={leagueId} leagueName={props.leagueName} timeZone={props.timeZone} createdBy={props.createdBy}
-        me={me} week={week} feed={snapshot.feed} leagues={props.leagues} invite={props.invite} socialPending={socialPending} onSocial={social}
-        onMessage={(id) => { setOpenChat(id); go("friends"); }} />}
-      {tab === "wins" && <WinsTab items={snapshot.feed} urls={snapshot.urls} today={snapshot.today.date} />}
-      {tab === "stats" && <StatsTab leagueId={leagueId} me={me} stats={stats} week={week} />}
+        me={me} week={week} feed={snapshot.feed} urls={snapshot.urls} today={snapshot.today.date} leagues={props.leagues} invite={props.invite}
+        socialPending={socialPending} onSocial={social} onMessage={(id) => { setOpenChat(id); go("friends"); }}
+        onReact={react} pendingReact={pendingReact} initialView={props.initialLeagueView} />}
+      {tab === "stats" && <StatsTab stats={stats} week={week} onStats={setStats} onError={showError} />}
+      {tab === "profile" && <ProfileTab me={me} week={week} leagues={props.leagues} currentLeague={leagueId}
+        hexagonPublic={hexagonPublic} onHexagonPublic={setHexagonPublic} onError={showError} />}
     </div>
 
     <div className="toast-area" aria-live="polite">
@@ -144,7 +171,7 @@ export function AppShell(props: {
     <nav className="bottom-nav" aria-label="App sections">
       {TABS.map((t) => <button key={t.id} type="button" className={`nav-item ${t.id === "tasks" ? "nav-center" : ""} ${tab === t.id ? "on" : ""}`}
         aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>
-        <span className="nav-icon"><AppIcon name={t.icon} size={t.id === "tasks" ? 28 : 23} filled={tab === t.id && t.id !== "tasks" && t.id !== "wins"} />
+        <span className="nav-icon"><AppIcon name={t.icon} size={t.id === "tasks" ? 28 : 23} filled={tab === t.id && t.id !== "tasks"} />
           {t.id === "tasks" && left > 0 && <span className="nav-badge" aria-label={`${left} left today`}>{left}</span>}</span>
         <span className="nav-label">{t.label}</span>
       </button>)}

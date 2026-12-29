@@ -135,6 +135,13 @@ const procedures: Record<string, { args: string[]; rows?: boolean }> = {
   league_snapshot: { args: ["p_league_id"] },
   my_stats: { args: ["p_league_id"] },
   my_friends: { args: [] },
+  member_stats: { args: ["p_league_id", "p_user_id"] },
+  set_habit_pillar: { args: ["p_habit_id", "p_pillar"] },
+  set_hexagon_public: { args: ["p_public"] },
+  transfer_league: { args: ["p_league_id", "p_new_owner"] },
+  delete_league: { args: ["p_league_id", "p_confirm"] },
+  forget_deleted_paths: { args: ["p_paths"] },
+  react_to_proof: { args: ["p_checkin_id", "p_vote"] },
 
   league_social: { args: ["p_league_id"] },
   send_cheer: { args: ["p_league_id", "p_recipient_id"] },

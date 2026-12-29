@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CreateLeagueForm } from "@/features/league/CreateLeagueForm";
 import { DisplayNameForm } from "@/features/league/DisplayNameForm";
+import { signOut } from "@/features/auth/actions";
 import { RankCrest } from "@/components/RankCrest";
 import { Icon } from "@/components/Icon";
 import { rankProgress } from "@/features/progression/ranks";
@@ -44,7 +45,8 @@ export default async function HomePage() {
           <p className="small muted mb-5">Choose things you actually want to do. Start small; invite a friend after.</p>
           <CreateLeagueForm />
         </details>
-        <section className="card profile-card"><p className="eyebrow mb-4">How your friends see you</p><DisplayNameForm current={profile?.display_name ?? ""} /></section>
+        <section className="card profile-card"><p className="eyebrow mb-4">How your friends see you</p><DisplayNameForm current={profile?.display_name ?? ""} />
+          <form action={signOut} className="mt-5 border-t border-[var(--line)] pt-3"><button type="submit" className="text-button text-sm">Sign out</button></form></section>
       </aside>
     </div>
   </>;

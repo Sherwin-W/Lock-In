@@ -7,6 +7,7 @@ import type { WeekState } from "@/features/progression/types";
 import { AppIcon, Avatar, Segmented, Sheet, shortDate, useDeviceState } from "../ui";
 import type { Friend } from "../types";
 import { ChatThread, useChat, type ChatMessage } from "./ChatThread";
+import { MemberHexagonSheet } from "../stats/MemberHexagon";
 
 type View = "chats" | "add";
 
@@ -29,6 +30,7 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
   const [added, setAdded] = useDeviceState<string[]>(`hl-added-${me.id}`, NONE);
   const [copied, setCopied] = useState(false);
   const [profile, setProfile] = useState<Friend | null>(null);
+  const [hexFor, setHexFor] = useState<Friend | null>(null);
   const shown = friends.filter((f) => f.display_name.toLowerCase().includes(query.toLowerCase()));
   const suggestions = localDemo ? SAMPLE_PEOPLE.filter((p) => !added.includes(p.id)) : [];
   const inLeague = new Set(week.members.map((m) => m.user_id));
@@ -113,10 +115,13 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
           <div className="tile"><span className="tile-label">Wins, last 7 days</span><strong className="tile-value">{profile.checkins_7d}</strong></div>
           <div className="tile"><span className="tile-label">Last win</span><strong className="tile-value">{profile.last_checkin ? shortDate(profile.last_checkin) : "—"}</strong></div>
         </div>
-        <div className="flex gap-2 justify-center">{cheerButton(profile)}
+        <div className="flex flex-wrap gap-2 justify-center">
+          {inLeague.has(profile.user_id) && <button type="button" className="pill-btn" onClick={() => { setHexFor(profile); setProfile(null); }}><AppIcon name="stats" size={16} />View hexagon</button>}
+          {cheerButton(profile)}
           <button type="button" className="pill-btn accent" onClick={() => { setOpenChat(profile.user_id); setProfile(null); }}><AppIcon name="friends" size={16} />Chat</button></div>
       </div>}
     </Sheet>
+    <MemberHexagonSheet leagueId={leagueId} member={hexFor} onClose={() => setHexFor(null)} />
   </div>;
 }
 const NONE: string[] = [];

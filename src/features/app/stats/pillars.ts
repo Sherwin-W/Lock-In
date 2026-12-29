@@ -73,7 +73,7 @@ export function pillarStates(stats: MyStats, overrides: Record<string, PillarId>
   const points: Record<PillarId, number> = { body: 0, mind: 0, rest: 0, craft: 0, heart: 0, grit: 0 };
   const sources: Record<PillarId, string[]> = { body: [], mind: [], rest: [], craft: [], heart: [], grit: [] };
   for (const h of stats.habits) {
-    const id = overrides[h.habit_id] ?? guessPillar(h.label);
+    const id = overrides[h.habit_id] ?? h.pillar ?? guessPillar(h.label);
     points[id] += h.total;
     sources[id].push(h.label);
   }
@@ -89,3 +89,19 @@ export function pillarStates(stats: MyStats, overrides: Record<string, PillarId>
     };
   });
 }
+
+/** Plain-language "what counts" for the info markers. */
+export const PILLAR_INFO: Record<PillarId, { counts: string; examples: string[]; scoring: string }> = {
+  body: { counts: "Habits that get you moving.", scoring: "+1 for every check-in of a Body habit.",
+    examples: ["Gym or workout", "Run, walk or 10k steps", "Yoga, stretching or pilates", "Swim, bike, hike or climb", "Sports or dance"] },
+  mind: { counts: "Habits that feed your brain.", scoring: "+1 for every check-in of a Mind habit.",
+    examples: ["Read 10 pages", "Study or homework", "Duolingo or a language", "Journal", "A class, lecture or podcast"] },
+  rest: { counts: "Habits that recharge you.", scoring: "+1 for every check-in of a Rest habit.",
+    examples: ["Wake up early", "In bed on time", "Meditate or breathe", "Less screen or phone time", "Drink water"] },
+  craft: { counts: "Habits where you make or practise something. Anything that fits nowhere else lands here too.", scoring: "+1 for every check-in of a Craft habit.",
+    examples: ["Practise guitar or piano", "Code or design", "Cook a meal", "Draw, paint or write", "Clean or build something"] },
+  heart: { counts: "Being there for your friends.", scoring: "+1 per high-five you send, +1 per high-five you get, +1 per day you and a friend both checked in.",
+    examples: ["Send a high-five", "Get a high-five", "Check in on the same day as a friend"] },
+  grit: { counts: "Showing up at all.", scoring: "+1 for every day you check in at least once.",
+    examples: ["Any check-in on any day", "Long streaks grow it fastest"] },
+};

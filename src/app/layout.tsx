@@ -3,13 +3,29 @@ import Link from "next/link";
 import "./globals.css";
 import { getUser } from "@/lib/supabase/server";
 import { signOut } from "@/features/auth/actions";
+import { InstallPrompt } from "@/features/pwa/InstallPrompt";
+import { UpdateNotice } from "@/features/pwa/UpdateNotice";
 
 export const metadata: Metadata = {
   title: "Habit League",
   description: "A private weekly leaderboard for friends who keep each other honest.",
+  applicationName: "Lock In",
+  appleWebApp: { capable: true, title: "Lock In", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180" },
+  },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0b1020",
+};
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser().catch(() => null);
@@ -37,7 +53,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             )}
           </nav>
         </header>
-        <main className="mx-auto max-w-xl space-y-4 px-4 pb-16">{children}</main>
+        <main className="mx-auto max-w-xl space-y-4 px-4 pb-16">
+          {children}
+          <InstallPrompt />
+        </main>
+        <UpdateNotice />
       </body>
     </html>
   );

@@ -60,6 +60,7 @@ src/
     league/                create league, invites, display name, home forms   (friend's area)
     checkin/               TodayChecklist, photo prep (EXIF date, shrink), submit/undo actions (Sherwin's area)
     review/                proof feed: challenge, blind voting, appeals
+    pwa/                   install prompt, service worker registration, update notice
     leaderboard/           Standings + week-range formatting                  (Sherwin's area)
   lib/                     Supabase server client, proof upload/signing, result/error mapping, safe redirects
   middleware.ts            session refresh + redirect to /login when signed out
@@ -131,6 +132,14 @@ Internal helpers (not executable by API roles): `local_date`, `week_start`, `req
 - Result = majority of votes cast, quorum `min(2, eligible)`. More "not legit" means **rejected** (point removed); more "legit" means **upheld**; a tie or no quorum means it **stands**. Points stand unless a majority actually says no. In a two-person league the single other member decides.
 - A rejected owner may **appeal** once within 24h of the round closing, with another photo taken the same day and an optional note. Round 2 is a fresh blind vote under the same rules and is final. The point is off while the appeal is open.
 - **Trust**: +1 to each voter whose latest vote (round 2 if they voted in it) matches the final outcome, only when the deciding round had a real majority and ≥3 eligible voters. It's computed from votes and shown in standings as an all-time stat.
+
+## Installable app (PWA)
+
+- `src/app/manifest.ts` → `/manifest.webmanifest`; icons in `public/icons`; UI in `src/features/pwa`.
+- **Nothing private is cached.** `public/sw.js` (production only) tries the network for every page and falls back to `public/offline.html`, the only file it stores. Pages, photos and API responses are never cached, and `/auth/*` bypasses the worker. Keep it that way: every page is rendered for one user.
+- **Updates**: each build gets a random id, compiled into the client and `/version.json`. Open pages compare the two on load, on focus, when back online and every 15 minutes, and show "Update available" when they differ.
+- New public static files must be added to the matcher in `src/middleware.ts`, or signed-out requests are redirected to `/login`.
+- To test locally: `npm run build && npm start`, then open `http://localhost:3000` (service workers need HTTPS or localhost).
 
 ## Tests
 

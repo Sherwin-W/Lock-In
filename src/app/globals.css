@@ -15,9 +15,16 @@ body {
   background-color: var(--color-ink);
   color: #e8ecff;
   min-height: 100dvh;
+  /* Keep clear of the notch and home indicator (0 on other devices). */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 @layer components {
+  .update-notice {
+    @apply pointer-events-none fixed inset-x-0 bottom-0 z-50 *:pointer-events-auto;
+    padding: 0 calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom))
+      calc(1rem + env(safe-area-inset-left));
+  }
   .card {
     @apply rounded-2xl border border-white/10 bg-panel/80 p-4 shadow-lg shadow-black/20;
   }

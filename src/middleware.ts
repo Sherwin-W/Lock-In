@@ -39,5 +39,9 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // The PWA files are static and hold no user data. The browser fetches them
+  // without a session, so they skip auth (and session refresh) entirely.
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest$|sw\\.js$|version\\.json$|offline\\.html$|icons/).*)",
+  ],
 };

@@ -280,3 +280,12 @@ button:disabled { cursor: wait; opacity: .6; }
 .creature-gallery { display: grid; gap: 18px; padding: 10px 0 40px; }
 .creature-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .creature-row figure { text-align: center; font-size: 12px; margin: 0; }
+
+/* PWA: keep clear of the notch and side insets; the tab bar handles the bottom. */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.update-notice { position: fixed; inset-inline: 0; bottom: 0; z-index: 50; pointer-events: none;
+  padding: 0 calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left)); }
+.update-notice > * { pointer-events: auto; }
+.update-bar { max-width: 560px; margin: 0 auto 84px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 10px 10px 10px 16px; box-shadow: var(--shadow); }
+.install-card { margin-top: 16px; }

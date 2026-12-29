@@ -60,6 +60,7 @@ Put the `API URL` and `anon key` printed by `supabase start` into `.env.local`. 
 | `npm test` | Vitest: DB rules/RLS tests + unit tests |
 | `npm run build` | Production build (needs the two Supabase env vars; dummy values are fine) |
 | `npm run check` | All of the above |
+| `npm run test:e2e` | Playwright: sign-in, sessions, email links, updates |
 
 ## Two-account smoke test
 
@@ -103,6 +104,7 @@ src/
     app/                   tabbed app shell, tabs (tasks, friends, league, wins, stats), pillars, themes
     checkin/               photo prep (EXIF date, shrink), submit/undo actions (Sherwin's area)
     review/                proof feed with challenge/vote/appeal UI (parked while strict proof is off)
+    pwa/                   install prompt, service worker registration, update notice
     leaderboard/           Standings + week-range formatting                  (Sherwin's area)
   lib/                     Supabase server client, proof upload/signing, result/error mapping, safe redirects
   middleware.ts            session refresh + redirect to /login when signed out
@@ -191,12 +193,39 @@ Read models for the tabs: `my_stats(p_league_id)` (per-habit totals, active days
 - A rejected owner may **appeal** once within 24h of the round closing, with another photo taken the same day and an optional note. Round 2 is a fresh blind vote under the same rules and is final. The point is off while the appeal is open.
 - **Trust**: +1 to each voter whose latest vote (round 2 if they voted in it) matches the final outcome, only when the deciding round had a real majority and ≥3 eligible voters. It's computed from votes and shown in standings as an all-time stat.
 
+## Installable app (PWA)
+
+- `src/app/manifest.ts` → `/manifest.webmanifest`; icons in `public/icons`; UI in `src/features/pwa`.
+- **Nothing private is cached.** `public/sw.js` (production only) tries the network for every page and falls back to `public/offline.html`, the only file it stores. Pages, photos and API responses are never cached, and `/auth/*` bypasses the worker. Keep it that way: every page is rendered for one user.
+- **Updates**: each build gets a random id, compiled into the client and `/version.json`. Open pages compare the two on load, on focus, when back online and every 15 minutes, and show "Update available" when they differ.
+- New public static files must be added to the matcher in `src/middleware.ts`, or signed-out requests are redirected to `/login`.
+- To test locally: `npm run build && npm start`, then open `http://localhost:3000` (service workers need HTTPS or localhost).
+
+## Sign-in and sessions
+
+- **Sessions** live in `sb-…-auth-token` cookies (HttpOnly, 400 days, renewed at each refresh). `src/middleware.ts` checks the session on every request and refreshes expired access tokens. If Supabase can't be reached it shows `public/offline.html` with a 503 and leaves the cookies alone, instead of sending people to `/login`.
+- An installed iOS app has its own cookies, separate from Safari, so people sign in once in each.
+- **Email links** go to `/auth/confirm` (`token_hash`), which works in any browser and waits for a button press so mail scanners can't use the link up. `/auth/callback` handles Supabase's stock PKCE emails.
+- **Signing up again with an existing address changes nothing**, including the password, and Supabase reports it like a new sign-up. The way out is "Forgot password?".
+- **Logs**: failures are one JSON line each. Search the Vercel logs for `auth_failure`; `stage` and `code` say what went wrong. Don't add emails, tokens or messages to them.
+
+Hosted Supabase settings (Authentication):
+
+1. URL Configuration → **Site URL**: the production origin. **Redirect URLs**: `<origin>/**`, plus `http://localhost:3000/**` for development.
+2. Emails → Templates: paste `supabase/templates/confirmation.html` and `recovery.html`. Deploy the app first, as they link to `/auth/confirm`.
+3. Emails → SMTP: use your own provider. The built-in one sends about 2 emails an hour, and only to members of the Supabase organization.
+
 ## Tests
 
-`npm run test:e2e` (`tests/e2e/tabs.spec.ts`: two-friend journey through every tab, accessibility and overflow at 320/390/768/1440px, keyboard and reduced motion; `design.spec.ts`: auth/dashboard accessibility and the Monday preview) uses installed Google Chrome (or install it for Playwright with `npx playwright install chrome`). It starts local mode automatically when port 3000 is free. It uses temporary test accounts/leagues in the local database and preserves existing data. Screenshots and failure traces are saved under ignored `artifacts/` and `test-results/`.
+`npm run test:e2e` (once: `npx playwright install chromium`) runs two Playwright projects:
+
+- **auth** (`tests/e2e/auth.spec.ts`): sign-in, sessions, email links and update notices. It builds the app twice in temp folders against an in-memory Supabase stand-in (`tests/e2e/supabase-stub.mjs`), so it never touches the real project.
+- **app** (`tests/e2e/tabs.spec.ts`, `design.spec.ts`): a two-friend journey through every tab, accessibility (axe) and overflow at 320/390/768/1440px, keyboard and reduced motion, login/dashboard accessibility and the Monday preview. It starts local mode on port 3000 when the port is free and uses temporary accounts in the local database.
+
+Run one with `npx playwright test --project=app`. Neither is part of `npm run check`. Screenshots and traces go to ignored `artifacts/` and `test-results/`.
 
 
-`npm test` runs `tests/db/*.test.ts` (league, verification in strict mode, weekly, social, tabs: relaxed proof, `my_stats`, `my_friends`) against an in-process Postgres (PGlite) that applies every migration from `supabase/migrations` over a tiny stand-in for Supabase's `auth` schema, roles and storage tables, with a pinnable clock (`tests/db/harness.ts`). It covers: league creation validation, join idempotency, invite revocation, check-in repeat/undo, time-zone day computation, Monday boundary, tie ranking and zero members, third-account isolation, direct-write denial, and grants on internal functions. The verification suite covers photo dates across zones and offsets, the 02:00 grace window, reused and foreign photos, challenge eligibility and windows, blind votes, majority/tie/quorum outcomes, appeals, trust scoring, two-person leagues and storage policies. Plain unit tests cover redirect sanitising, week formatting and EXIF parsing.
+`npm test` runs `tests/db/*.test.ts` (league, verification in strict mode, weekly, social, tabs: relaxed proof, `my_stats`, `my_friends`) against an in-process Postgres (PGlite) that applies every migration from `supabase/migrations` over a tiny stand-in for Supabase's `auth` schema, roles and storage tables, with a pinnable clock (`tests/db/harness.ts`). It covers: league creation validation, join idempotency, invite revocation, check-in repeat/undo, time-zone day computation, Monday boundary, tie ranking and zero members, third-account isolation, direct-write denial, and grants on internal functions. The verification suite covers photo dates across zones and offsets, the 02:00 grace window, reused and foreign photos, challenge eligibility and windows, blind votes, majority/tie/quorum outcomes, appeals, trust scoring, two-person leagues and storage policies. Plain unit tests cover redirect sanitising, week formatting, EXIF parsing, pillars and weekly quests, auth messages and PWA platform detection.
 
 The harness is a stand-in, so also confirm against real Supabase when you change policies: `npx supabase db reset` then run the smoke test above.
 
@@ -215,8 +244,8 @@ The harness is a stand-in, so also confirm against real Supabase when you change
 Nothing is deployed in this pass. When ready:
 
 1. Create a hosted Supabase project; push migrations (`npx supabase link` + `npx supabase db push`).
-2. Create a separate Vercel project from this repo with the four env vars above; set `NEXT_PUBLIC_SITE_URL=https://habits.sherwinwang.dev` (or the Vercel URL) and `NEXT_PUBLIC_PORTFOLIO_URL` to the portfolio.
-3. In Supabase → Authentication → URL configuration, set Site URL to that origin and add `https://<origin>/auth/callback` to redirect URLs. Turn email confirmation on for production.
+2. Create a separate Vercel project from this repo with the four env vars above; set `NEXT_PUBLIC_SITE_URL` to the production origin and `NEXT_PUBLIC_PORTFOLIO_URL` to the portfolio.
+3. Apply the hosted Supabase settings under "Sign-in and sessions". Turn email confirmation on for production.
 4. Point the `habits` subdomain at the Vercel project, then add a portfolio card linking to it (in the portfolio repo).
 
 ## Not in this version

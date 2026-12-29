@@ -31,12 +31,20 @@ type CookieStore = {
   delete(name: string): unknown;
 };
 type LocalUser = { id: string; email: string };
-type Result<T> = { data: T | null; error: { message: string } | null };
+const NO_EMAIL: LocalError = { message: "Email links are unavailable in local test mode.", code: "local_no_email", status: 501 };
+type LocalError = { message: string; code?: string; status?: number };
+type Result<T> = { data: T | null; error: LocalError | null };
+
+/** An auth failure with the same code Supabase would send, so messages map the same way. */
+class LocalAuthError extends Error {
+  constructor(message: string, readonly code: string, readonly status = 400) { super(message); }
+}
 
 async function result<T>(work: () => Promise<T>): Promise<Result<T>> {
   try {
     return { data: await work(), error: null };
   } catch (error) {
+    if (error instanceof LocalAuthError) return { data: null, error: { message: error.message, code: error.code, status: error.status } };
     return { data: null, error: { message: error instanceof Error ? error.message : String(error) } };
   }
 }
@@ -181,7 +189,7 @@ export async function localClient(db: PGlite, store: CookieStore) {
           const hash = scryptSync(input.password, salt, 64).toString("hex");
           const account = await db.transaction(async (tx) => {
             if ((await tx.query("select 1 from auth.local_credentials where email = $1", [email])).rows.length) {
-              throw new Error("An account with this email already exists locally.");
+              throw new LocalAuthError("An account with this email already exists locally.", "user_already_exists", 422);
             }
             const { rows } = await tx.query<LocalUser>(
               "insert into auth.users(email, raw_user_meta_data) values ($1, $2) returning id, email",
@@ -200,7 +208,7 @@ export async function localClient(db: PGlite, store: CookieStore) {
           );
           const account = rows[0];
           if (!account || !timingSafeEqual(scryptSync(input.password, account.salt, 64), Buffer.from(account.password_hash, "hex"))) {
-            throw new Error("Email or password is incorrect.");
+            throw new LocalAuthError("Email or password is incorrect.", "invalid_credentials");
           }
           return startSession({ id: account.user_id, email: account.email });
         });
@@ -213,7 +221,21 @@ export async function localClient(db: PGlite, store: CookieStore) {
       },
       async exchangeCodeForSession(code: string) {
         void code;
-        return { error: { message: "Email confirmation is unavailable in local test mode." } };
+        return { error: NO_EMAIL };
+      },
+      // Local mode sends no email, so email-based flows report that plainly.
+      async resend(input: unknown) { void input; return { data: null, error: NO_EMAIL }; },
+      async resetPasswordForEmail(email: string, options?: unknown) { void email; void options; return { data: null, error: NO_EMAIL }; },
+      async verifyOtp(input: unknown) { void input; return { data: { user: null, session: null }, error: NO_EMAIL }; },
+      async updateUser(input: { password?: string }) {
+        return result(async () => {
+          if (!user) throw new LocalAuthError("Sign in first.", "session_not_found", 403);
+          if (!input.password || input.password.length < 8) throw new LocalAuthError("Use at least 8 characters.", "weak_password", 422);
+          const salt = randomBytes(16).toString("hex");
+          const hash = scryptSync(input.password, salt, 64).toString("hex");
+          await db.query("update auth.local_credentials set salt = $2, password_hash = $3 where user_id = $1", [user.id, salt, hash]);
+          return { user };
+        });
       },
     },
     // Local bytes live with the metadata, under the same real Storage RLS.

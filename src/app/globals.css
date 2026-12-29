@@ -277,3 +277,6 @@ button:disabled { cursor: wait; opacity: .6; }
 .btn-small.btn-primary { background: var(--purple); border-color: var(--purple); color: white; }
 .btn-small.btn-danger { background: #fff4f1; border-color: #e7c4bf; color: #923a3a; }
 .btn-small.btn-danger:hover { background: #fce6e3; }
+.creature-gallery { display: grid; gap: 18px; padding: 10px 0 40px; }
+.creature-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.creature-row figure { text-align: center; font-size: 12px; margin: 0; }

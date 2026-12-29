@@ -1,0 +1,116 @@
+"use client";
+
+import { useState } from "react";
+import { RankCrest } from "@/components/RankCrest";
+import { usePhotoPicker } from "@/features/checkin/usePhotoPicker";
+import type { DayHabit, DayState, TodayState } from "@/features/checkin/types";
+import { PlanCard, type SocialAction } from "@/features/progression/PlanCard";
+import { LP_PER_CHECKIN, rankProgress } from "@/features/progression/ranks";
+import type { WeekState } from "@/features/progression/types";
+import type { FeedItem } from "@/features/review/types";
+import { AppIcon, Segmented, Sheet } from "../ui";
+import { weeklyQuests } from "./weekly";
+
+type View = "daily" | "weekly";
+
+export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingId, socialPending, localDemo, onToggle, onSocial }: {
+  leagueId: string; today: TodayState; week: WeekState; feed: FeedItem[]; urls: Record<string, string>; timeZone: string;
+  pendingId: string | null; socialPending: boolean; localDemo: boolean;
+  onToggle: (habitId: string, date: string, file?: File) => Promise<void>; onSocial: SocialAction;
+}) {
+  const [view, setView] = useState<View>("daily");
+  const [open, setOpen] = useState<{ habit: DayHabit; date: string } | null>(null);
+  const [planOpen, setPlanOpen] = useState(false);
+  const picker = usePhotoPicker();
+  const me = week.members.find((m) => m.is_me);
+  const rank = rankProgress(me?.points ?? 0, week.habit_count);
+  const quests = weeklyQuests(week);
+  const left = today.habits.filter((h) => !h.completed).length;
+  const date = new Date(`${today.date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+
+  /** The caller's own photo for a check-in, if the feed has it. */
+  const photoFor = (checkinId: string | null) => {
+    const item = feed.find((f) => f.checkin_id === checkinId);
+    const path = item?.proofs[0]?.path;
+    return path ? urls[path] : undefined;
+  };
+
+  const rows = (day: DayState) => <ul className="task-list">{day.habits.map((h) => {
+    const busy = pendingId === h.habit_id;
+    const photo = h.completed ? photoFor(h.checkin_id) : undefined;
+    return <li key={h.habit_id}>
+      <button type="button" className={`task ${h.completed ? "task-done" : ""}`} aria-busy={busy} disabled={!!pendingId}
+        aria-label={`${h.label}${day.date !== today.date ? " (yesterday)" : ""}${h.completed ? ", done" : ", add a photo"}`}
+        onClick={() => h.completed ? setOpen({ habit: h, date: day.date }) : picker.pick((file) => { void onToggle(h.habit_id, day.date, file); })}>
+        <span className="task-thumb">
+          {/* eslint-disable-next-line @next/next/no-img-element -- authorized short-lived URL */}
+          {photo ? <img src={photo} alt="" /> : <AppIcon name={h.completed ? "check" : "camera"} size={20} />}
+        </span>
+        <span className="task-text"><strong>{h.label}</strong>
+          <small>{busy ? "Saving your photo…" : h.completed ? "Done · tap to see" : "Tap to add a photo"}</small></span>
+        <span className="task-lp">{h.completed ? `+${LP_PER_CHECKIN}` : `${LP_PER_CHECKIN} LP`}</span>
+      </button>
+    </li>;
+  })}</ul>;
+
+  return <div className="tab-page">
+    {picker.input}
+    <header className="tab-head">
+      <div className="min-w-0"><p className="tab-kicker">{date}</p><h1 className="tab-title">Tasks</h1></div>
+      <div className="head-rank"><RankCrest level={rank.index} size={38} /><span><strong>{rank.lp}</strong> LP</span></div>
+    </header>
+
+    <Segmented label="Task type" value={view} onChange={setView}
+      options={[{ id: "daily", label: "Daily", badge: left || undefined }, { id: "weekly", label: "Weekly", badge: quests.filter((q) => !q.done).length || undefined }]} />
+
+    {view === "daily" ? <>
+      <section className="panel">
+        <div className="panel-row"><h2 className="panel-title">Today</h2>
+          <span className="count-pill">{today.habits.length - left}/{today.habits.length}</span></div>
+        <div className="progress"><span style={{ width: `${((today.habits.length - left) / Math.max(1, today.habits.length)) * 100}%` }} /></div>
+        {rows(today)}
+        {left === 0 && <p className="all-done">That&apos;s your day, done. See you tomorrow.</p>}
+      </section>
+      {today.grace && <details className="panel grace">
+        <summary>Yesterday · still open until 2 am</summary>
+        {rows(today.grace)}
+      </details>}
+      <p className="hint"><AppIcon name="camera" size={14} /> Any photo works for now.
+        {localDemo && <span className="whitespace-nowrap">No camera? <a href="/api/local/sample-photo" download>Get a sample photo</a></span>}</p>
+    </> : <>
+      <section className="panel">
+        <div className="panel-row"><h2 className="panel-title">This week</h2>
+          <span className="count-pill">{quests.filter((q) => q.done).length}/{quests.length}</span></div>
+        <ul className="quest-list">{quests.map((q) => <li key={q.id} className={q.done ? "done" : ""}>
+          <span className="quest-icon"><AppIcon name={q.done ? "check" : "sparkle"} size={18} /></span>
+          <span className="min-w-0 flex-1"><strong>{q.title}</strong><small>{q.detail}</small>
+            <span className="progress thin"><span style={{ width: `${(q.current / q.goal) * 100}%` }} /></span></span>
+          <span className="quest-side"><b>{q.current}/{q.goal}</b><small>{q.reward}</small></span>
+        </li>)}</ul>
+      </section>
+      <button type="button" className="panel panel-button" onClick={() => setPlanOpen(true)}>
+        <AppIcon name="users" /><span className="min-w-0 flex-1 text-left"><strong>{week.social?.plan ? week.social.plan.label : "Plan a session together"}</strong>
+          <small>{week.social?.plan ? "You have a plan coming up" : "Pick a habit and a time with a friend"}</small></span><AppIcon name="chevron" size={18} />
+      </button>
+      <p className="hint">Weekly tasks reset Monday. Rest days never break anything.</p>
+    </>}
+
+    <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.habit.label ?? ""}>
+      {open && <div className="done-sheet">
+        {photoFor(open.habit.checkin_id)
+          // eslint-disable-next-line @next/next/no-img-element -- authorized short-lived URL
+          ? <img src={photoFor(open.habit.checkin_id)} alt={`Your photo for ${open.habit.label}`} className="done-photo" />
+          : <div className="done-photo empty"><AppIcon name="check" size={32} /></div>}
+        <p className="small muted-2">Counted for {open.date}. +{LP_PER_CHECKIN} LP.</p>
+        {open.habit.status === "clear" || open.habit.status === null
+          ? <button type="button" className="btn-ghost danger" disabled={!!pendingId}
+            onClick={async () => { await onToggle(open.habit.habit_id, open.date); setOpen(null); }}>Undo this check-in</button>
+          : <p className="small muted-2">This check-in is being reviewed, so it can&apos;t be undone.</p>}
+      </div>}
+    </Sheet>
+
+    <Sheet open={planOpen} onClose={() => setPlanOpen(false)} title="Plan together">
+      {week.social && <PlanCard leagueId={leagueId} today={today} timeZone={timeZone} social={week.social} pending={socialPending} onAction={onSocial} />}
+    </Sheet>
+  </div>;
+}

@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { siteOrigin } from "@/lib/site";
 import { InviteCard } from "@/features/league/InviteCard";
-import { LeagueExperience } from "@/features/progression/LeagueExperience";
+import { AppShell } from "@/features/app/AppShell";
+import { TAB_IDS, type Friend, type MyStats, type TabId } from "@/features/app/types";
 import { withProofUrls } from "@/lib/league-snapshot";
 import { isLocalMode } from "@/lib/local/mode";
 import LeagueSkeleton from "@/components/LeagueSkeleton";
@@ -12,29 +12,47 @@ import LeagueSkeleton from "@/components/LeagueSkeleton";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function LeagueContent({ id, name, timeZone, isOwner }: { id: string; name: string; timeZone: string; isOwner: boolean }) {
+async function LeagueContent({ id, name, timeZone, createdBy, userId, tab }: {
+  id: string; name: string; timeZone: string; createdBy: string; userId: string; tab: TabId;
+}) {
   const client = await createClient();
-  const { data, error } = await client.rpc("league_snapshot", { p_league_id: id });
-  if (error) throw new Error("Could not load your league. Please try again.");
-  const snapshot = await withProofUrls(client, data);
+  const [snap, stats, friends, leagues, profile] = await Promise.all([
+    client.rpc("league_snapshot", { p_league_id: id }),
+    client.rpc("my_stats", { p_league_id: id }),
+    client.rpc("my_friends", {}),
+    client.from("leagues").select("id, name").order("created_at", { ascending: false }),
+    client.from("profiles").select("display_name").maybeSingle(),
+  ]);
+  if (snap.error || stats.error) throw new Error("Could not load your league. Please try again.");
+  const snapshot = await withProofUrls(client, snap.data);
+  const isOwner = userId === createdBy;
   let token: string | null = null;
   if (isOwner) {
     const { data } = await client.from("league_invites").select("token").eq("league_id", id).is("revoked_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
     token = data?.token ?? null;
   }
-  return <LeagueExperience localDemo={isLocalMode()} leagueName={name} leagueId={id} timeZone={timeZone} initial={snapshot} invite={isOwner ? <InviteCard leagueId={id} origin={await siteOrigin()} initialToken={token} /> : null} />;
+  const origin = await siteOrigin();
+  return <AppShell leagueId={id} leagueName={name} timeZone={timeZone} createdBy={createdBy}
+    me={{ id: userId, name: profile.data?.display_name ?? "You" }}
+    initial={snapshot} initialStats={stats.data as MyStats} initialFriends={(friends.data ?? []) as Friend[]}
+    leagues={(leagues.data ?? []).map((l) => ({ id: l.id as string, name: l.name as string }))}
+    invite={isOwner ? <InviteCard leagueId={id} origin={origin} initialToken={token} /> : null}
+    inviteUrl={token ? `${origin}/invite/${token}` : null} localDemo={isLocalMode()} initialTab={tab} />;
 }
 
-export default async function LeaguePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function LeaguePage({ params, searchParams }: {
+  params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }>;
+}) {
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const client = await createClient();
   const { data: auth } = await client.auth.getUser();
   const { data: league } = await client.from("leagues").select("id, name, time_zone, created_by").eq("id", id).maybeSingle();
   // Resolve membership before streaming, preserving a real HTTP 404 for outsiders.
-  if (!league) notFound();
-  return <>
-    <Link href="/" className="back-link">← Your leagues</Link>
-    <Suspense fallback={<LeagueSkeleton />}><LeagueContent id={id} name={league.name ?? "Your league"} timeZone={league.time_zone ?? "UTC"} isOwner={auth.user?.id === league.created_by} /></Suspense>
-  </>;
+  if (!league || !auth.user) notFound();
+  const initialTab = (TAB_IDS as readonly string[]).includes(tab ?? "") ? tab as TabId : "tasks";
+  return <Suspense fallback={<LeagueSkeleton />}>
+    <LeagueContent id={id} name={league.name ?? "Your league"} timeZone={league.time_zone ?? "UTC"}
+      createdBy={league.created_by} userId={auth.user.id} tab={initialTab} />
+  </Suspense>;
 }

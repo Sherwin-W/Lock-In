@@ -12,12 +12,12 @@ Install dependencies first (`next: command not found` means they are missing), t
 
 ```bash
 npm ci
-npm run dev:local                   # http://localhost:3000
+npm run dev:local                   # http://127.0.0.1:3000 (use this exact address)
 ```
 
 Open the app and choose **Try as Alex** or **Try as Sam** to explore the sample league. Use **Switch to Sam/Alex** for quick role switching, or two browser profiles for independent sessions. You can also choose **New here? Create an account** with a made-up email and a password of at least 8 characters, create a league, and invite a second account. No environment file or Supabase keys are needed. Use the same hostname in both windows so the sessions and invite links behave consistently.
 
-To test photos, click **Download a sample photo** inside the daily checklist, then tap a task and choose the downloaded JPEG. Each download is visibly labeled as a test image and has a fresh capture date; download another for a different task or an appeal. Original camera photos taken today work too. A screenshot usually has no EXIF capture date and is rejected.
+To test photos, tap a task in **Tasks** and choose any image. While strict proof is off (the default, see below) any photo counts for today, including screenshots. No camera handy? Use **Get a sample photo** under the checklist.
 
 Try a review in the other friend's window: open the photo feed → **Challenge** → confirm. In a two-person league the other friend's vote decides immediately. Switch to the photo owner, choose **Appeal with more proof**, attach a new photo from the same day, then switch back and vote **Legit**. Rejected/appealing wins lose their LP and shared-day contribution; an upheld appeal restores both.
 
@@ -74,6 +74,24 @@ Use `npm run dev:local`, or the local Supabase stack with `npm run dev`. Use two
 7. Window A → **Reset link**, then try the old link in a third (private) window with a new account `carol@example.com`: "Invite not valid". Carol cannot open `/league/<id>` (404).
 8. Week boundary: the header of Standings shows the league's current Monday–Sunday range; the week rolls over at local midnight Sunday→Monday in the league's time zone (covered by tests below).
 
+## App layout (bottom tabs)
+
+A league opens as a phone-style app with five tabs (`?tab=` keeps your place on reload):
+
+| Tab | What's there | Sub-pages |
+| --- | --- | --- |
+| **Friends** | Snapchat-style chat list of everyone who shares a league with you, plus the league group chat | Chats · Quick Add (your add link, username search placeholder, sample suggestions in local mode) |
+| **League** | Clash Royale clan-style header: crest, League LP, members, today, duo-day quest, reset countdown; ⋯ menu to switch, join or start leagues; leader-only Invite | Members (tap for a profile + high-five) · Chat (group chat with real check-in activity) · Ranks (crest ladder with who's where) |
+| **Tasks** (centre) | Photo check-ins, undo from the check-in's sheet, yesterday until 2 am, plan-together sheet | Daily · Weekly (quests derived from the week: show up 5 days, one perfect day, 3 duo days, check-in total) |
+| **Wins** | Photo wall of the last 7 days, filter by friend, full-screen viewer | — |
+| **Stats** | Profile (tap the avatar to rename; gear for themes) | Hexagon (six pillars) · Numbers (all-time LP, streaks, days shared, high-fives, LP by week, per-habit totals) |
+
+**Pillars.** Body, Mind, Rest and Craft grow from habit check-ins (habits are placed by keyword; move one from its pillar sheet, saved on the device). Heart = high-fives sent + received + days shared. Grit = days you showed up. Each pillar has its own creature with five forms at 0/3/10/25/50 points, cute to cool (Ember → Phoenix, Hoot → Archmage, Puff → Nightkeeper, Bolt → Titan, Bun → Paladin, Seed → Worldtree). In local mode `/demo/creatures` shows every form.
+
+**Themes.** Cream (default), Matcha, Sunset, Arcade, Midnight. Stats → gear. Stored per browser; all colours are CSS tokens in `src/app/app.css`.
+
+**Device-only for now.** 1:1 chats, group chat messages and Quick Add "added" state live in the browser's localStorage and are labelled as such. Nothing is sent to anyone until a messaging backend exists.
+
 ## Architecture
 
 ```
@@ -82,8 +100,9 @@ src/
   features/
     auth/                  sign-in / sign-up / sign-out actions + form        (friend's area)
     league/                create league, invites, display name, home forms   (friend's area)
-    checkin/               TodayChecklist, photo prep (EXIF date, shrink), submit/undo actions (Sherwin's area)
-    review/                proof feed: challenge, blind voting, appeals
+    app/                   tabbed app shell, tabs (tasks, friends, league, wins, stats), pillars, themes
+    checkin/               photo prep (EXIF date, shrink), submit/undo actions (Sherwin's area)
+    review/                proof feed with challenge/vote/appeal UI (parked while strict proof is off)
     leaderboard/           Standings + week-range formatting                  (Sherwin's area)
   lib/                     Supabase server client, proof upload/signing, result/error mapping, safe redirects
   middleware.ts            session refresh + redirect to /login when signed out
@@ -152,7 +171,18 @@ Internal helpers (not executable by API roles): `local_date`, `week_start`, `req
 - Standings order: points desc, then join time, then user id (stable). Rank is shared on ties (1, 1, 3). Members with 0 points are included.
 - Older days cannot be edited.
 
-### Verification rules (peer review)
+### Photo proof switch
+
+`app_config.strict_proof` (default **off**). Off: any image is accepted and counts for the day it is uploaded; the same image can be reused; the review UI is hidden. On: the EXIF-date, 02:00 grace and no-reuse rules below apply. Turn it on in SQL:
+
+```sql
+insert into public.app_config values ('strict_proof', 'true')
+on conflict (key) do update set value = excluded.value;
+```
+
+Read models for the tabs: `my_stats(p_league_id)` (per-habit totals, active days, current/best streak, weeks played, days shared, high-fives) and `my_friends()` (everyone sharing a league with you, their leagues, last check-in, wins in the last 7 days).
+
+### Verification rules (peer review, strict mode)
 
 - The phone reads the EXIF date, hashes the original file, and redraws the photo as a ≤1600px JPEG, which strips all metadata (GPS included) before upload. The capture time is supplied by the client, so this stops lazy cheating (old photos, screenshots, reused photos), not someone who edits EXIF; peer review covers the rest.
 - Any other member can **challenge** a check-in within 48h of it being logged; the challenge counts as the challenger's "not legit" vote. It still counts while under review.
@@ -163,10 +193,10 @@ Internal helpers (not executable by API roles): `local_date`, `week_start`, `req
 
 ## Tests
 
-`npm run test:e2e` uses installed Google Chrome (or install it for Playwright with `npx playwright install chrome`). It starts local mode automatically when port 3000 is free. It uses temporary test accounts/leagues in the local database and preserves existing data. Screenshots and failure traces are saved under ignored `artifacts/` and `test-results/`.
+`npm run test:e2e` (`tests/e2e/tabs.spec.ts`: two-friend journey through every tab, accessibility and overflow at 320/390/768/1440px, keyboard and reduced motion; `design.spec.ts`: auth/dashboard accessibility and the Monday preview) uses installed Google Chrome (or install it for Playwright with `npx playwright install chrome`). It starts local mode automatically when port 3000 is free. It uses temporary test accounts/leagues in the local database and preserves existing data. Screenshots and failure traces are saved under ignored `artifacts/` and `test-results/`.
 
 
-`npm test` runs `tests/db/league.test.ts` and `tests/db/verification.test.ts` against an in-process Postgres (PGlite) that applies every migration from `supabase/migrations` over a tiny stand-in for Supabase's `auth` schema, roles and storage tables, with a pinnable clock (`tests/db/harness.ts`). It covers: league creation validation, join idempotency, invite revocation, check-in repeat/undo, time-zone day computation, Monday boundary, tie ranking and zero members, third-account isolation, direct-write denial, and grants on internal functions. The verification suite covers photo dates across zones and offsets, the 02:00 grace window, reused and foreign photos, challenge eligibility and windows, blind votes, majority/tie/quorum outcomes, appeals, trust scoring, two-person leagues and storage policies. Plain unit tests cover redirect sanitising, week formatting and EXIF parsing.
+`npm test` runs `tests/db/*.test.ts` (league, verification in strict mode, weekly, social, tabs: relaxed proof, `my_stats`, `my_friends`) against an in-process Postgres (PGlite) that applies every migration from `supabase/migrations` over a tiny stand-in for Supabase's `auth` schema, roles and storage tables, with a pinnable clock (`tests/db/harness.ts`). It covers: league creation validation, join idempotency, invite revocation, check-in repeat/undo, time-zone day computation, Monday boundary, tie ranking and zero members, third-account isolation, direct-write denial, and grants on internal functions. The verification suite covers photo dates across zones and offsets, the 02:00 grace window, reused and foreign photos, challenge eligibility and windows, blind votes, majority/tie/quorum outcomes, appeals, trust scoring, two-person leagues and storage policies. Plain unit tests cover redirect sanitising, week formatting and EXIF parsing.
 
 The harness is a stand-in, so also confirm against real Supabase when you change policies: `npx supabase db reset` then run the smoke test above.
 

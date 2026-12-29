@@ -7,7 +7,7 @@ import { CAPTURE_TAGS, readCaptureTime } from "./exif";
 
 export type PreparedProof = {
   blob: Blob;
-  takenLocal: string;
+  takenLocal: string | null;
   offsetMin: number | null;
   /** SHA-256 of the original file, so the same photo can't be reused. */
   hash: string;
@@ -27,8 +27,9 @@ export async function prepareProof(file: File): Promise<PreparedProof> {
   } catch {
     tags = undefined;
   }
+  // Undated images (screenshots, saved photos) are sent without a date; the
+  // server decides. While strict proof is off, any photo counts for today.
   const { takenLocal, offsetMin } = readCaptureTime(tags);
-  if (!takenLocal) throw new ProofError("photo_missing_date");
 
   // noble works outside secure contexts too (e.g. testing over a LAN IP).
   const hash = bytesToHex(sha256(new Uint8Array(await file.arrayBuffer())));
@@ -63,7 +64,7 @@ async function shrink(file: File): Promise<Blob> {
 export function proofFormData(proof: PreparedProof, fields: Record<string, string>): FormData {
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  form.set("taken_local", proof.takenLocal);
+  form.set("taken_local", proof.takenLocal ?? "");
   form.set("taken_offset", proof.offsetMin === null ? "" : String(proof.offsetMin));
   form.set("hash", proof.hash);
   form.set("photo", proof.blob, "proof.jpg");

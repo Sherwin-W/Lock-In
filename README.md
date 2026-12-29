@@ -36,6 +36,7 @@ Put the `API URL` and `anon key` printed by `supabase start` into `.env.local`. 
 | `npm test` | Vitest: DB rules/RLS tests + unit tests |
 | `npm run build` | Production build (needs the two Supabase env vars; dummy values are fine) |
 | `npm run check` | All of the above |
+| `npm run test:e2e` | Playwright: sign-in, sessions, email links, updates |
 
 ## Two-account smoke test
 
@@ -141,7 +142,24 @@ Internal helpers (not executable by API roles): `local_date`, `week_start`, `req
 - New public static files must be added to the matcher in `src/middleware.ts`, or signed-out requests are redirected to `/login`.
 - To test locally: `npm run build && npm start`, then open `http://localhost:3000` (service workers need HTTPS or localhost).
 
+## Sign-in and sessions
+
+- **Sessions** live in `sb-…-auth-token` cookies (HttpOnly, 400 days, renewed at each refresh). `src/middleware.ts` checks the session on every request and refreshes expired access tokens. If Supabase can't be reached it shows `public/offline.html` with a 503 and leaves the cookies alone, instead of sending people to `/login`.
+- An installed iOS app has its own cookies, separate from Safari, so people sign in once in each.
+- **Email links** go to `/auth/confirm` (`token_hash`), which works in any browser and waits for a button press so mail scanners can't use the link up. `/auth/callback` handles Supabase's stock PKCE emails.
+- **Signing up again with an existing address changes nothing**, including the password, and Supabase reports it like a new sign-up. The way out is "Forgot password?".
+- **Logs**: failures are one JSON line each. Search the Vercel logs for `auth_failure`; `stage` and `code` say what went wrong. Don't add emails, tokens or messages to them.
+
+Hosted Supabase settings (Authentication):
+
+1. URL Configuration → **Site URL**: the production origin. **Redirect URLs**: `<origin>/**`, plus `http://localhost:3000/**` for development.
+2. Emails → Templates: paste `supabase/templates/confirmation.html` and `recovery.html`. Deploy the app first, as they link to `/auth/confirm`.
+3. Emails → SMTP: use your own provider. The built-in one sends about 2 emails an hour, and only to members of the Supabase organization.
+
 ## Tests
+
+`npm run test:e2e` runs the sign-in flows in a real browser (once: `npx playwright install chromium`). It builds the app in a temp folder against an in-memory Supabase stand-in (`tests/e2e/supabase-stub.mjs`), so it never touches the real project. It isn't part of `npm run check`.
+
 
 `npm test` runs `tests/db/league.test.ts` and `tests/db/verification.test.ts` against an in-process Postgres (PGlite) that applies every migration from `supabase/migrations` over a tiny stand-in for Supabase's `auth` schema, roles and storage tables, with a pinnable clock (`tests/db/harness.ts`). It covers: league creation validation, join idempotency, invite revocation, check-in repeat/undo, time-zone day computation, Monday boundary, tie ranking and zero members, third-account isolation, direct-write denial, and grants on internal functions. The verification suite covers photo dates across zones and offsets, the 02:00 grace window, reused and foreign photos, challenge eligibility and windows, blind votes, majority/tie/quorum outcomes, appeals, trust scoring, two-person leagues and storage policies. Plain unit tests cover redirect sanitising, week formatting and EXIF parsing.
 
@@ -162,8 +180,8 @@ The harness is a stand-in, so also confirm against real Supabase when you change
 Nothing is deployed in this pass. When ready:
 
 1. Create a hosted Supabase project; push migrations (`npx supabase link` + `npx supabase db push`).
-2. Create a separate Vercel project from this repo with the four env vars above; set `NEXT_PUBLIC_SITE_URL=https://habits.sherwinwang.dev` (or the Vercel URL) and `NEXT_PUBLIC_PORTFOLIO_URL` to the portfolio.
-3. In Supabase → Authentication → URL configuration, set Site URL to that origin and add `https://<origin>/auth/callback` to redirect URLs. Turn email confirmation on for production.
+2. Create a separate Vercel project from this repo with the four env vars above; set `NEXT_PUBLIC_SITE_URL` to the production origin and `NEXT_PUBLIC_PORTFOLIO_URL` to the portfolio.
+3. Apply the hosted Supabase settings under "Sign-in and sessions". Turn email confirmation on for production.
 4. Point the `habits` subdomain at the Vercel project, then add a portfolio card linking to it (in the portfolio repo).
 
 ## Not in this version

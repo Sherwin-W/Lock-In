@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { clientOptions } from "./options";
 
 export function supabaseEnv() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -17,6 +18,7 @@ export async function createClient() {
   const store = await cookies();
   const { url, key } = supabaseEnv();
   return createServerClient(url, key, {
+    ...clientOptions,
     cookies: {
       getAll: () => store.getAll(),
       setAll(list) {

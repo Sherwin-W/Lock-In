@@ -1,12 +1,12 @@
 <!doctype html>
-<!-- Self-contained on purpose: the service worker shows this with no network. No user data. -->
+<!-- Self-contained on purpose: the service worker shows this with no network, and the middleware when Supabase is unreachable. No user data. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1020" />
     <meta name="robots" content="noindex" />
-    <title>Offline · Lock In</title>
+    <title>Can’t connect · Lock In</title>
     <style>
       :root { color-scheme: dark; }
       * { box-sizing: border-box; margin: 0; }
@@ -48,8 +48,8 @@
   </head>
   <body>
     <main>
-      <h1>You&rsquo;re offline</h1>
-      <p>Lock In needs a connection to load your leagues. This page reloads when you&rsquo;re back online.</p>
+      <h1>Can&rsquo;t connect</h1>
+      <p>Lock In can&rsquo;t be reached right now. You don&rsquo;t need to sign in again; try once more when you&rsquo;re back online.</p>
       <button type="button" id="retry">Try again</button>
     </main>
     <script>

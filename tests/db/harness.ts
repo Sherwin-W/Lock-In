@@ -1,51 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 
-// Minimal stand-in for the parts of Supabase the migrations rely on
-// (auth.users, auth.uid(), the anon/authenticated roles, and the storage
-// tables the proof bucket and its policies use). Real Supabase
-// provides these; see README for running the same migrations there.
-const SHIM = `
-  create role anon nologin;
-  create role authenticated nologin;
-  create schema auth;
-  create table auth.users (
-    id uuid primary key default gen_random_uuid(),
-    email text,
-    raw_user_meta_data jsonb not null default '{}'
-  );
-  create function auth.uid() returns uuid language sql stable as $$
-    select coalesce(
-      nullif(current_setting('request.jwt.claim.sub', true), ''),
-      (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
-    )::uuid
-  $$;
-  grant usage on schema auth to anon, authenticated;
-  grant usage on schema public to anon, authenticated;
-  grant execute on function auth.uid() to anon, authenticated;
-
-  create schema storage;
-  create table storage.buckets (
-    id text primary key,
-    name text not null,
-    public boolean not null default false,
-    file_size_limit bigint,
-    allowed_mime_types text[]
-  );
-  create table storage.objects (
-    id uuid primary key default gen_random_uuid(),
-    bucket_id text references storage.buckets (id),
-    name text not null,
-    owner uuid default auth.uid(),
-    created_at timestamptz not null default now(),
-    unique (bucket_id, name)
-  );
-  alter table storage.objects enable row level security;
-  grant usage on schema storage to anon, authenticated;
-  grant select, insert, delete on storage.objects to authenticated;
-`;
+import { createDb as createLocalDb } from "../../src/lib/local/database";
 
 // Pin the clock: tests call setNow(); with nothing set, real time is used.
 const CLOCK = `
@@ -56,12 +12,7 @@ const CLOCK = `
 `;
 
 export async function createDb(): Promise<PGlite> {
-  const db = new PGlite();
-  await db.exec(SHIM);
-  const dir = join(process.cwd(), "supabase", "migrations");
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(join(dir, file), "utf8"));
-  }
+  const db = await createLocalDb();
   await db.exec(CLOCK);
   return db;
 }

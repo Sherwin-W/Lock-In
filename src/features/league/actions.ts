@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyError, type ActionResult } from "@/lib/result";
 
-export type FormState = { error?: string };
+export type FormState = { error?: string; success?: string };
 
 /** Contract: create_league(p_name, p_time_zone, p_habits[]) -> league uuid. */
 export async function createLeague(_prev: FormState, form: FormData): Promise<FormState> {
@@ -50,5 +50,5 @@ export async function updateDisplayName(_prev: FormState, form: FormData): Promi
     .eq("id", auth.user.id);
   if (error) return { error: friendlyError(error.message) };
   revalidatePath("/", "layout");
-  return {};
+  return { success: "Looking good. Your name is saved." };
 }

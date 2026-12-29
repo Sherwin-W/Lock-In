@@ -1,3 +1,4 @@
+import type { LeagueSnapshot } from "../../src/features/progression/actions";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { addUser, as, createDb, rpc, setNow, uploadProof } from "./harness";
@@ -46,6 +47,8 @@ let alice: string, bob: string, carol: string, dave: string, erin: string, outsi
 
 beforeAll(async () => {
   db = await createDb();
+  // These tests cover the strict photo rules (off by default for now).
+  await db.query("insert into app_config values ('strict_proof', 'true')");
   alice = await addUser(db, "alice@example.com", "Alice");
   bob = await addUser(db, "bob@example.com", "Bob");
   carol = await addUser(db, "carol@example.com", "Carol");
@@ -248,6 +251,8 @@ describe("challenges, appeals and trust (4 voters)", () => {
     // (latest votes): Bob, Carol. Ties / no quorum (s3, s4) award nothing.
     expect([by.Bob.trust, by.Carol.trust, by.Dave.trust, by.Alice.trust]).toEqual([2, 3, 1, 0]);
     expect(by.Alice.points).toBe(4);
+    const snapshot = await call<LeagueSnapshot>(bob, "select public.league_snapshot($1)", [lg]);
+    expect(snapshot.week.members.find(m => m.user_id === carol)?.trust).toBe(3);
   });
 });
 
@@ -266,6 +271,44 @@ describe("two-person leagues", () => {
     await vote(bob, r2, true);
     expect((await today(alice, lg)).habits[0]).toMatchObject({ status: "upheld", counts: true });
     expect((await standings(alice, lg)).rows.map((r) => r.trust)).toEqual([0, 0]);
+  });
+});
+
+describe("photo decisions across the weekly experience", () => {
+  it("removes and restores LP, active/shared days, history and best week together", async () => {
+    const {lg,habits} = await makeLeague(alice,"UTC",["Walk"],[bob]);
+    await setNow(db,"2026-07-06T12:00:00Z");
+    const ck = (await submit(alice,lg,habits[0],"2026-07-06 11:00:00",0)).habits[0].checkin_id!;
+    await submit(bob,lg,habits[0],"2026-07-06 11:00:00",0);
+    const snapshot = () => call<LeagueSnapshot>(alice,"select public.league_snapshot($1)",[lg]);
+    let state = await snapshot();
+    expect(state.week.days[0]).toMatchObject({points:1,participants:2});
+    expect(state.week.best_points).toBe(1);
+    await challenge(bob,ck);
+    state = await snapshot();
+    expect(state.today.points).toBe(0);
+    expect(state.week.members.find(m=>m.is_me)).toMatchObject({points:0,today_points:0,active_days:0});
+    expect(state.week.days[0]).toMatchObject({points:0,participants:1});
+    expect(state.week.best_points).toBe(0);
+    expect(state.feed.find(f=>f.checkin_id===ck)).toMatchObject({counts:false,status:"rejected"});
+    await setNow(db,"2026-07-13T12:00:00Z");
+    state = await snapshot();
+    expect(state.week.week_start).toBe("2026-07-13");
+    expect(state.week.history[0]).toMatchObject({points:0,active_days:0,shared_days:0});
+    // Return within the appeal window; clock controls exist only in the test harness.
+    await setNow(db,"2026-07-06T13:00:00Z");
+    await appeal(alice,lg,ck,"2026-07-06 12:00:00");
+    expect((await snapshot()).week.best_points).toBe(0);
+    const round = (await feed(bob,lg)).find(f=>f.checkin_id===ck)!.rounds[1].challenge_id;
+    await vote(bob,round,true);
+    state = await snapshot();
+    expect(state.week.members.find(m=>m.is_me)).toMatchObject({points:1,today_points:1,active_days:1});
+    expect(state.week.days[0]).toMatchObject({points:1,participants:2});
+    expect(state.week.best_points).toBe(1);
+    await setNow(db,"2026-07-13T12:00:00Z");
+    state = await snapshot();
+    expect(state.week.history[0]).toMatchObject({points:1,active_days:1,shared_days:1});
+    expect(state.week.members.every(m=>m.points===0)).toBe(true);
   });
 });
 

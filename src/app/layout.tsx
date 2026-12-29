@@ -1,16 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
+import "./app.css";
+import { THEME_BOOT } from "@/features/app/theme";
 import { getUser } from "@/lib/supabase/server";
 import { signOut } from "@/features/auth/actions";
+import { isLocalMode } from "@/lib/local/mode";
+import { startLocalDemo } from "@/lib/local/demo-actions";
+import { RankCrest } from "@/components/RankCrest";
 import { InstallPrompt } from "@/features/pwa/InstallPrompt";
 import { UpdateNotice } from "@/features/pwa/UpdateNotice";
 
 export const metadata: Metadata = {
-  title: "Habit League",
-  description: "A private weekly leaderboard for friends who keep each other honest.",
+  title: { default: "Habit League · Better together", template: "%s · Habit League" },
+  description: "Little wins. Real friends. A fresh adventure every week.",
   applicationName: "Lock In",
-  appleWebApp: { capable: true, title: "Lock In", statusBarStyle: "black-translucent" },
+  // "default" keeps content below the iOS status bar in the light themes.
+  appleWebApp: { capable: true, title: "Lock In", statusBarStyle: "default" },
   icons: {
     icon: [
       { url: "/icons/icon.svg", type: "image/svg+xml" },
@@ -19,46 +25,27 @@ export const metadata: Metadata = {
     apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180" },
   },
 };
-
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: "#0b1020",
-};
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f6f5f0" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser().catch(() => null);
   const portfolio = process.env.NEXT_PUBLIC_PORTFOLIO_URL;
-
-  return (
-    <html lang="en">
-      <body>
-        <header className="mx-auto flex max-w-xl items-center justify-between px-4 py-4">
-          <Link href="/" className="text-lg font-black tracking-tight">
-            Habit<span className="text-lime-300">League</span>
-          </Link>
-          <nav className="flex items-center gap-3 text-sm text-slate-300">
-            {portfolio && (
-              <a href={portfolio} className="underline-offset-4 hover:underline">
-                Exit to Portfolio
-              </a>
-            )}
-            {user && (
-              <form action={signOut}>
-                <button type="submit" className="underline-offset-4 hover:underline">
-                  Sign out
-                </button>
-              </form>
-            )}
-          </nav>
-        </header>
-        <main className="mx-auto max-w-xl space-y-4 px-4 pb-16">
-          {children}
-          <InstallPrompt />
-        </main>
-        <UpdateNotice />
-      </body>
-    </html>
-  );
+  return <html lang="en" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} /></head><body>
+    <a href="#main" className="skip-link">Skip to content</a>
+    <header className="site-header">
+      <Link href="/" className="brand" aria-label="Habit League home"><RankCrest size={32} /><span>habit<span>league</span><span className="sr-only"> Habit League</span></span></Link>
+      <nav className="header-nav" aria-label="Main navigation">
+        {user && <Link href="/">Your leagues</Link>}
+        {portfolio && <a href={portfolio} className="optional-nav">Portfolio ↗</a>}
+        {user && <form action={signOut}><button type="submit" className="text-button">Sign out</button></form>}
+      </nav>
+    </header>
+    <main id="main" className="app-shell">
+      {isLocalMode() && <p className="demo-notice"><span className="demo-dot" />Local demo · made-up accounts welcome · saved on this device</p>}
+      {isLocalMode() && user?.email?.endsWith("@habit-league.demo") && <div className="demo-switch"><p>Sample league · viewing as <strong>{user.email.startsWith("alex") ? "Alex" : "Sam"}</strong></p><div className="flex items-center gap-3"><Link href="/demo/next-week" className="demo-preview-link">Preview Monday</Link><form action={startLocalDemo}><button name="persona" value={user.email.startsWith("alex") ? "sam" : "alex"}>Switch to {user.email.startsWith("alex") ? "Sam" : "Alex"} ↔</button></form></div></div>}
+      {children}
+      <InstallPrompt />
+    </main>
+    <UpdateNotice />
+  </body></html>;
 }

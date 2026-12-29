@@ -34,7 +34,7 @@ export function PasswordField({
           type="button"
           onClick={() => setVisible(!visible)}
           aria-label={visible ? "Hide password" : "Show password"}
-          className="absolute inset-y-0 right-0 px-4 text-sm font-semibold text-slate-300"
+          className="absolute inset-y-0 right-0 px-4 text-sm font-semibold text-[var(--muted-c)]"
         >
           {visible ? "Hide" : "Show"}
         </button>

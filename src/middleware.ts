@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isLocalMode, LOCAL_SESSION_COOKIE } from "@/lib/local/mode";
 import { AuthRetryableFetchError } from "@supabase/supabase-js";
 import { logAuthFailure } from "@/lib/auth-log";
 import { clientOptions, isTransient } from "@/lib/supabase/options";
@@ -25,6 +26,21 @@ function withSession(target: NextResponse, source: NextResponse) {
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
+  const { pathname, search } = request.nextUrl;
+  // These endpoints enforce their own session/RLS checks and never exist in production.
+  if (pathname === "/api/local" || pathname.startsWith("/api/local/")) {
+    return isLocalMode() ? response : new NextResponse(null, { status: 404 });
+  }
+  const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  if (isLocalMode()) {
+    if (!request.cookies.has(LOCAL_SESSION_COOKIE) && !isPublic) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = `?next=${encodeURIComponent(pathname + search)}`;
+      return NextResponse.redirect(url);
+    }
+    return response;
+  }
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -58,8 +74,6 @@ export async function middleware(request: NextRequest) {
   ]);
   clearTimeout(timer);
 
-  const { pathname, search } = request.nextUrl;
-
   // Supabase is unreachable, so we can't tell whether the session is good. Keep
   // the cookies and ask to retry; sending people to /login would look like a
   // sign-out. Actions and auth links go on and report their own errors.
@@ -71,8 +85,6 @@ export async function middleware(request: NextRequest) {
       headers: { "Cache-Control": "private, no-store" },
     });
   }
-
-  const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -86,6 +98,6 @@ export const config = {
   // The PWA files are static and hold no user data. The browser fetches them
   // without a session, so they skip auth (and session refresh) entirely.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest$|sw\\.js$|version\\.json$|offline\\.html$|icons/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon\\.svg$|manifest\\.webmanifest$|sw\\.js$|version\\.json$|offline\\.html$|icons/).*)",
   ],
 };

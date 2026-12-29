@@ -19,7 +19,7 @@ export function ConfirmForm({
     return (
       <>
         <h1 className="text-2xl font-black">Email confirmed</h1>
-        <p role="status" className="mb-5 mt-2 text-sm text-slate-300">
+        <p role="status" className="mb-5 mt-2 text-sm muted">
           You&apos;re signed in here. If you signed up in the installed app, open it and sign in with the same email and
           password.
         </p>
@@ -34,7 +34,7 @@ export function ConfirmForm({
     <form action={action} className="space-y-4">
       <h1 className="text-2xl font-black">{type === "recovery" ? "Reset your password" : "Confirm your email"}</h1>
       {state.error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="form-error">
           {state.error}
         </p>
       )}

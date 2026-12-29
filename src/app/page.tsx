@@ -1,54 +1,51 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CreateLeagueForm } from "@/features/league/CreateLeagueForm";
 import { DisplayNameForm } from "@/features/league/DisplayNameForm";
+import { RankCrest } from "@/components/RankCrest";
+import { Icon } from "@/components/Icon";
+import { rankProgress } from "@/features/progression/ranks";
+import type { WeekState } from "@/features/progression/types";
 
 export const dynamic = "force-dynamic";
-
 export default async function HomePage() {
-  const supabase = await createClient();
+  const client = await createClient();
+  if (!(await client.auth.getUser()).data.user) redirect("/login");
   const [{ data: leagues }, { data: profile }] = await Promise.all([
-    supabase.from("leagues").select("id, name, time_zone").order("created_at", { ascending: false }),
-    supabase.from("profiles").select("display_name").maybeSingle(),
+    client.from("leagues").select("id, name, time_zone").order("created_at", { ascending: false }),
+    client.from("profiles").select("display_name").maybeSingle(),
   ]);
-
-  return (
-    <>
-      <section aria-labelledby="leagues-heading" className="card">
-        <h2 id="leagues-heading" className="text-lg font-bold">
-          Your leagues
-        </h2>
-        {leagues && leagues.length > 0 ? (
-          <ul className="mt-3 space-y-2">
-            {leagues.map((l) => (
-              <li key={l.id}>
-                <Link
-                  href={`/league/${l.id}`}
-                  className="flex min-h-14 items-center justify-between rounded-xl bg-white/5 px-4 py-3 hover:bg-white/10"
-                >
-                  <span className="font-semibold">{l.name}</span>
-                  <span className="text-xs text-slate-400">{l.time_zone}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-slate-300">
-            You&apos;re not in a league yet. Create one below, or open an invite link from a friend.
-          </p>
-        )}
-      </section>
-
-      <section aria-labelledby="create-heading" className="card">
-        <h2 id="create-heading" className="mb-4 text-lg font-bold">
-          Start a league
-        </h2>
-        <CreateLeagueForm />
-      </section>
-
-      <section className="card">
-        <DisplayNameForm current={profile?.display_name ?? ""} />
-      </section>
-    </>
-  );
+  const cards = await Promise.all((leagues ?? []).map(async (league) => {
+    const { data } = await client.rpc("league_week", { p_league_id: league.id });
+    return { league, week: data as WeekState | null };
+  }));
+  const name = profile?.display_name || "friend";
+  return <>
+    <div className="page-heading"><div><p className="eyebrow">Your everyday adventure</p><h1>Hey, {name}.</h1><p className="muted small">Little wins feel bigger when you share them.</p></div><span className="pill"><Icon name="leaf" size={14} />A little better, together</span></div>
+    <div className="dashboard-grid">
+      <div className="stack">
+        <section aria-labelledby="leagues-heading">
+          <div className="section-heading"><h2 id="leagues-heading">Your leagues</h2><span className="eyebrow">{cards.length} active</span></div>
+          {cards.length ? <div className="league-list">{cards.map(({ league, week }) => {
+            const me = week?.members.find((m) => m.is_me);
+            const rank = rankProgress(me?.points ?? 0, week?.habit_count ?? 1);
+            return <Link href={`/league/${league.id}`} className="card league-link" key={league.id}>
+              <div className="league-link-top"><RankCrest level={rank.index} size={64} /><div className="min-w-0 flex-1"><h3>{league.name}</h3><p className="muted small">{rank.rank.name} · {week?.members.length ?? 1} {(week?.members.length ?? 1) === 1 ? "player · invite your person" : "friends in this together"}</p></div><Icon name="arrow" /></div>
+              <div className="league-link-foot"><span>{me?.today_points === week?.habit_count ? "All done for today. Nicely played." : `${me?.today_points ?? 0}/${week?.habit_count ?? "?"} little wins today`}</span><strong>{rank.lp} LP this week</strong></div>
+            </Link>;
+          })}</div> : <div className="card welcome-card"><p className="eyebrow mb-3">Your next chapter</p><h2>Good habits.<br />Great company.</h2><p>Pick a few daily habits. Invite your person. See how far a week can take you.</p><a href="#create-league" className="btn-primary">Start your first league <Icon name="arrow" size={16} /></a><RankCrest level={1} size={140} className="welcome-mascot" /></div>}
+        </section>
+        <section className="card"><p className="eyebrow mb-4">A simple rhythm</p><div className="grid grid-cols-3 gap-4">{[["01", "Show up", "Check off a little win."], ["02", "Grow together", "Bring a friend along."], ["03", "Level up", "New crests. Every week."]].map(([n, title, text]) => <div key={n}><span className="text-xl font-semibold text-[#7f669b] display">{n}</span><h3 className="mt-2 text-sm">{title}</h3><p className="muted mt-1 text-xs">{text}</p></div>)}</div></section>
+      </div>
+      <aside>
+        <details className="card create-section" id="create-league" open={!cards.length}>
+          <summary>Start a league <span className="muted">＋</span></summary>
+          <p className="small muted mb-5">Choose things you actually want to do. Start small; invite a friend after.</p>
+          <CreateLeagueForm />
+        </details>
+        <section className="card profile-card"><p className="eyebrow mb-4">How your friends see you</p><DisplayNameForm current={profile?.display_name ?? ""} /></section>
+      </aside>
+    </div>
+  </>;
 }

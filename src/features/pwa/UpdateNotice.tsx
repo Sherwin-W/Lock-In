@@ -42,9 +42,9 @@ export function UpdateNotice() {
   return (
     <div role="status" className="update-notice">
       {updateReady && (
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl border border-white/15 bg-panel p-3 pl-4 shadow-lg shadow-black/40">
+        <div className="update-bar">
           <span className="text-sm font-semibold">Update available</span>
-          <button type="button" onClick={() => window.location.reload()} className="btn-small btn-lime">
+          <button type="button" onClick={() => window.location.reload()} className="btn-small btn-primary">
             Refresh
           </button>
         </div>

@@ -11,7 +11,7 @@ export function ResetPasswordForm({ email }: { email: string }) {
   if (state.notice) {
     return (
       <div className="space-y-4">
-        <p role="status" className="text-sm text-lime-300">
+        <p role="status" className="form-success">
           {state.notice}
         </p>
         <Link href="/" className="btn-primary w-full">
@@ -27,7 +27,7 @@ export function ResetPasswordForm({ email }: { email: string }) {
       <input type="email" value={email} autoComplete="username" readOnly hidden />
       <PasswordField label="New password" autoComplete="new-password" minLength={8} />
       {state.error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="form-error">
           {state.error}
         </p>
       )}

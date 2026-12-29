@@ -79,7 +79,7 @@ async function signUp(email: string, form: FormData): Promise<AuthState> {
     logAuthFailure("sign_up", error);
     return { email, error: authMessage(error) };
   }
-  if (!data.session) {
+  if (!data?.session) {
     // Supabase answers the same for a new and an existing address, and for an
     // existing one it ignores the new password. Say so without saying which.
     return {

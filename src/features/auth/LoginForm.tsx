@@ -12,7 +12,7 @@ const SUBMIT: Record<Mode, string> = {
   forgot: "Email me a reset link",
 };
 
-const LINK = "w-full text-center text-sm text-slate-300 underline-offset-4 hover:underline";
+const LINK = "w-full text-center text-sm text-[var(--muted-c)] underline-offset-4 hover:underline";
 
 export function LoginForm({ next }: { next: string }) {
   const [mode, setMode] = useState<Mode>("signin");
@@ -61,12 +61,12 @@ export function LoginForm({ next }: { next: string }) {
         />
       )}
       {shown.error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="form-error">
           {shown.error}
         </p>
       )}
       {shown.notice && (
-        <p role="status" className="text-sm text-lime-300">
+        <p role="status" className="form-success">
           {shown.notice}
         </p>
       )}

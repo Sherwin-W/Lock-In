@@ -205,7 +205,7 @@ test.describe("staying signed in", () => {
   test("a revoked session goes to sign-in and returns to the same page", async ({ page, account }) => {
     await account.revoke();
     await page.goto("/invite/abc123?x=1");
-    await expect(page.getByText("You've been invited")).toBeVisible(); // public page, now signed out
+    await expect(page.getByText("A friend saved you a spot")).toBeVisible(); // public page, now signed out
     await page.goto("/?from=mail");
     await signedOut(page);
     expect(await readSession(page.context())).toBeNull();

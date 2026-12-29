@@ -8,6 +8,9 @@ const buildId = (process.env.APP_BUILD_ID ??= crypto.randomUUID());
 const nextConfig: NextConfig = {
   env: { APP_BUILD_ID: buildId },
   reactStrictMode: true,
+  // Keep the dev-only Next badge off the bottom tab bar.
+  devIndicators: { position: "top-right" },
+  serverExternalPackages: ["@electric-sql/pglite"],
   // Send metadata in <head> to every browser. Next otherwise streams it into
   // <body>, where Chrome ignores the manifest link and won't offer to install.
   htmlLimitedBots: /.*/,

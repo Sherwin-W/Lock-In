@@ -90,20 +90,20 @@ export function InstallPrompt() {
   }
 
   return (
-    <section aria-labelledby="install-heading" className="card">
+    <section aria-labelledby="install-heading" className="card install-card">
       <h2 id="install-heading" className="text-lg font-bold">
         Install Lock In
       </h2>
       {installEvent ? (
-        <p className="mt-1 text-sm text-slate-300">Add it to your device and open it like any other app.</p>
+        <p className="mt-1 text-sm muted">Add it to your device and open it like any other app.</p>
       ) : (
-        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-300">
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm muted">
           {manual && STEPS[manual].map((step) => <li key={step}>{step}</li>)}
         </ol>
       )}
       <div className="mt-4 flex gap-2">
         {installEvent && (
-          <button type="button" onClick={install} className="btn-small btn-lime">
+          <button type="button" onClick={install} className="btn-small btn-primary">
             Install
           </button>
         )}

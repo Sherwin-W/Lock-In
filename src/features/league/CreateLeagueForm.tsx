@@ -47,14 +47,14 @@ export function CreateLeagueForm() {
             </option>
           ))}
         </select>
-        <span className="mt-1 block text-xs text-slate-400">
+        <span className="mt-1 block text-xs text-[#6d6279]">
           Days and the Monday–Sunday week follow this zone.
         </span>
       </label>
 
       <fieldset>
         <legend className="label">
-          Daily habits <span className="text-slate-400">({selected.length}/{MAX_HABITS}, fixed once created)</span>
+          Daily habits <span className="text-[#6d6279]">({selected.length}/{MAX_HABITS}, fixed once created)</span>
         </legend>
         <div className="mt-2 flex flex-wrap gap-2">
           {options.map((habit) => {
@@ -101,7 +101,7 @@ export function CreateLeagueForm() {
       </fieldset>
 
       {state.error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="form-error">
           {state.error}
         </p>
       )}

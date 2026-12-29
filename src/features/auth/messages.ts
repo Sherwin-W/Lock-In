@@ -20,6 +20,9 @@ const MESSAGES: Record<string, string> = {
   email_address_not_authorized: "We couldn't send your confirmation email. Please tell the person who invited you.",
   user_banned: "This account can't sign in right now.",
   session_not_found: "This reset link is no longer active. Request a new one.",
+  // Local test mode only (real Supabase doesn't reveal existing addresses).
+  user_already_exists: "An account with that email already exists here. Sign in instead.",
+  local_no_email: "Email links don't work in local test mode. Make another account instead.",
 };
 
 /** User-facing text for a Supabase Auth error. Never shows the raw message. */

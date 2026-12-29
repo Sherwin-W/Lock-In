@@ -10,6 +10,7 @@ export async function challengeCheckin(leagueId: string, checkinId: string): Pro
   const supabase = await createClient();
   const { error } = await supabase.rpc("challenge_checkin", { p_checkin_id: checkinId });
   if (error) return { ok: false, error: friendlyError(error.message) };
+  revalidatePath("/");
   revalidatePath(`/league/${leagueId}`);
   return { ok: true, data: undefined };
 }
@@ -19,6 +20,7 @@ export async function castVote(leagueId: string, challengeId: string, legit: boo
   const supabase = await createClient();
   const { error } = await supabase.rpc("cast_vote", { p_challenge_id: challengeId, p_legit: legit });
   if (error) return { ok: false, error: friendlyError(error.message) };
+  revalidatePath("/");
   revalidatePath(`/league/${leagueId}`);
   return { ok: true, data: undefined };
 }
@@ -48,6 +50,7 @@ export async function appealCheckin(form: FormData): Promise<ActionResult> {
     await removeProofs(supabase, [up.proof.path]);
     return { ok: false, error: friendlyError(error.message) };
   }
+  revalidatePath("/");
   revalidatePath(`/league/${leagueId}`);
   return { ok: true, data: undefined };
 }

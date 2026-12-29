@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- Self-contained on purpose: the service worker shows this with no network, and the middleware when Supabase is unreachable. No user data. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1020" />
+    <meta name="robots" content="noindex" />
+    <title>Can’t connect · Lock In</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        min-height: 100dvh;
+        padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right))
+          calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+        background: #0b1020 radial-gradient(1200px 500px at 50% -10%, #1d2a5a 0%, #0b1020 60%);
+        color: #e8ecff;
+        font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 26rem;
+        padding: 1.5rem;
+        border: 1px solid rgb(255 255 255 / 0.1);
+        border-radius: 1rem;
+        background: rgb(20 27 51 / 0.8);
+        text-align: center;
+      }
+      h1 { font-size: 1.5rem; font-weight: 900; }
+      p { margin: 0.5rem 0 1.25rem; font-size: 0.875rem; color: #cbd5e1; }
+      button {
+        width: 100%;
+        min-height: 3rem;
+        border: 0;
+        border-radius: 0.75rem;
+        background: #bef264;
+        color: #0f172a;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:focus-visible { outline: 2px solid #bef264; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Can&rsquo;t connect</h1>
+      <p>Lock In can&rsquo;t be reached right now. You don&rsquo;t need to sign in again; try once more when you&rsquo;re back online.</p>
+      <button type="button" id="retry">Try again</button>
+    </main>
+    <script>
+      // Shown at the address the user asked for, so a reload resumes there.
+      document.getElementById("retry").addEventListener("click", () => location.reload());
+      addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>

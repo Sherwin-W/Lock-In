@@ -8,12 +8,24 @@ import { signOut } from "@/features/auth/actions";
 import { isLocalMode } from "@/lib/local/mode";
 import { startLocalDemo } from "@/lib/local/demo-actions";
 import { RankCrest } from "@/components/RankCrest";
+import { InstallPrompt } from "@/features/pwa/InstallPrompt";
+import { UpdateNotice } from "@/features/pwa/UpdateNotice";
 
 export const metadata: Metadata = {
   title: { default: "Habit League · Better together", template: "%s · Habit League" },
   description: "Little wins. Real friends. A fresh adventure every week.",
+  applicationName: "Lock In",
+  // "default" keeps content below the iOS status bar in the light themes.
+  appleWebApp: { capable: true, title: "Lock In", statusBarStyle: "default" },
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180" },
+  },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f6f5f0" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f6f5f0" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser().catch(() => null);
@@ -32,6 +44,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       {isLocalMode() && <p className="demo-notice"><span className="demo-dot" />Local demo · made-up accounts welcome · saved on this device</p>}
       {isLocalMode() && user?.email?.endsWith("@habit-league.demo") && <div className="demo-switch"><p>Sample league · viewing as <strong>{user.email.startsWith("alex") ? "Alex" : "Sam"}</strong></p><div className="flex items-center gap-3"><Link href="/demo/next-week" className="demo-preview-link">Preview Monday</Link><form action={startLocalDemo}><button name="persona" value={user.email.startsWith("alex") ? "sam" : "alex"}>Switch to {user.email.startsWith("alex") ? "Sam" : "Alex"} ↔</button></form></div></div>}
       {children}
+      <InstallPrompt />
     </main>
+    <UpdateNotice />
   </body></html>;
 }

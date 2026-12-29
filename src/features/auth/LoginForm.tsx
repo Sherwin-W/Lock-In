@@ -1,14 +1,35 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { signIn, signUp, type AuthState } from "./actions";
+import { authenticate, type AuthState } from "./actions";
+import { PasswordField } from "./PasswordField";
+
+type Mode = "signin" | "signup" | "forgot";
+
+const SUBMIT: Record<Mode, string> = {
+  signin: "Sign in",
+  signup: "Create account",
+  forgot: "Email me a reset link",
+};
+
+const LINK = "w-full text-center text-sm text-[var(--muted-c)] underline-offset-4 hover:underline";
 
 export function LoginForm({ next }: { next: string }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [state, action, pending] = useActionState<AuthState, FormData>(
-    mode === "signin" ? signIn : signUp,
-    {},
-  );
+  const [mode, setMode] = useState<Mode>("signin");
+  const [state, action, pending] = useActionState<AuthState, FormData>(authenticate, {});
+  const [handled, setHandled] = useState(state);
+  if (state !== handled) {
+    setHandled(state);
+    if (state.signedUp) setMode("signin");
+  }
+  // A message belongs to the screen it appeared on.
+  const [staleState, setStaleState] = useState<AuthState | null>(null);
+  const shown = state === staleState ? {} : state;
+
+  function show(next: Mode) {
+    setMode(next);
+    setStaleState(state);
+  }
 
   return (
     <form action={action} className="space-y-4">
@@ -21,37 +42,55 @@ export function LoginForm({ next }: { next: string }) {
       )}
       <label className="block">
         <span className="label">Email</span>
-        <input name="email" type="email" required autoComplete="email" className="field" />
-      </label>
-      <label className="block">
-        <span className="label">Password</span>
         <input
-          name="password"
-          type="password"
+          name="email"
+          type="email"
           required
-          minLength={mode === "signup" ? 8 : undefined}
-          autoComplete={mode === "signup" ? "new-password" : "current-password"}
+          defaultValue={state.email}
+          autoComplete={mode === "signup" ? "email" : "username"}
+          autoCapitalize="none"
           className="field"
         />
       </label>
-      {state.error && (
+      {mode !== "forgot" && (
+        <PasswordField
+          key={mode}
+          label="Password"
+          autoComplete={mode === "signup" ? "new-password" : "current-password"}
+          minLength={mode === "signup" ? 8 : undefined}
+        />
+      )}
+      {shown.error && (
         <p role="alert" className="form-error">
-          {state.error}
+          {shown.error}
         </p>
       )}
-      {state.notice && (
+      {shown.notice && (
         <p role="status" className="form-success">
-          {state.notice}
+          {shown.notice}
         </p>
       )}
-      <button type="submit" disabled={pending} className="btn-primary w-full">
-        {pending ? "Working…" : mode === "signin" ? "Sign in" : "Create account"}
+      <button type="submit" name="intent" value={mode} disabled={pending} className="btn-primary w-full">
+        {pending ? "Working…" : SUBMIT[mode]}
       </button>
-      <button
-        type="button"
-        onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-        className="w-full text-center text-sm text-[#756f80] underline-offset-4 hover:underline"
-      >
+      {shown.offerResend && (
+        <button
+          type="submit"
+          name="intent"
+          value="resend"
+          formNoValidate
+          disabled={pending}
+          className="btn-secondary w-full"
+        >
+          Resend confirmation email
+        </button>
+      )}
+      {mode === "signin" && (
+        <button type="button" onClick={() => show("forgot")} className={LINK}>
+          Forgot password?
+        </button>
+      )}
+      <button type="button" onClick={() => show(mode === "signin" ? "signup" : "signin")} className={LINK}>
         {mode === "signin" ? "New here? Create an account" : "Have an account? Sign in"}
       </button>
     </form>

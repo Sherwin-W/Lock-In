@@ -125,6 +125,8 @@ const procedures: Record<string, { args: string[]; rows?: boolean }> = {
   league_standings: { args: ["p_league_id"] },
   league_week: { args: ["p_league_id"] },
   league_snapshot: { args: ["p_league_id"] },
+  my_stats: { args: ["p_league_id"] },
+  my_friends: { args: [] },
 
   league_social: { args: ["p_league_id"] },
   send_cheer: { args: ["p_league_id", "p_recipient_id"] },

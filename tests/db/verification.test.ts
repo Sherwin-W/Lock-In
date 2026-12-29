@@ -47,6 +47,8 @@ let alice: string, bob: string, carol: string, dave: string, erin: string, outsi
 
 beforeAll(async () => {
   db = await createDb();
+  // These tests cover the strict photo rules (off by default for now).
+  await db.query("insert into app_config values ('strict_proof', 'true')");
   alice = await addUser(db, "alice@example.com", "Alice");
   bob = await addUser(db, "bob@example.com", "Bob");
   carol = await addUser(db, "carol@example.com", "Carol");

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
+import "./app.css";
+import { THEME_BOOT } from "@/features/app/theme";
 import { getUser } from "@/lib/supabase/server";
 import { signOut } from "@/features/auth/actions";
 import { isLocalMode } from "@/lib/local/mode";
@@ -16,7 +18,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser().catch(() => null);
   const portfolio = process.env.NEXT_PUBLIC_PORTFOLIO_URL;
-  return <html lang="en"><body>
+  return <html lang="en" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} /></head><body>
     <a href="#main" className="skip-link">Skip to content</a>
     <header className="site-header">
       <Link href="/" className="brand" aria-label="Habit League home"><RankCrest size={32} /><span>habit<span>league</span><span className="sr-only"> Habit League</span></span></Link>

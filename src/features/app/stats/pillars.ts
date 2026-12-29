@@ -1,0 +1,91 @@
+import type { MyStats } from "../types";
+
+export type PillarId = "body" | "mind" | "rest" | "craft" | "heart" | "grit";
+
+export type Pillar = {
+  id: PillarId;
+  name: string;
+  blurb: string;
+  color: string; // main
+  light: string; // background tint
+  deep: string; // outline / text on light
+  /** Five forms, cute -> cool. */
+  stages: [string, string, string, string, string];
+};
+
+export const PILLARS: Pillar[] = [
+  { id: "body", name: "Body", blurb: "Moving, sweating, stepping.", color: "#ff8a65", light: "#ffe6dc", deep: "#9c3b22",
+    stages: ["Ember", "Flicker", "Blaze", "Firefox", "Phoenix"] },
+  { id: "mind", name: "Mind", blurb: "Reading, studying, learning.", color: "#9b7bea", light: "#ece4ff", deep: "#4d3592",
+    stages: ["Hoot", "Owlet", "Scholar", "Sage", "Archmage"] },
+  { id: "rest", name: "Rest", blurb: "Sleep, calm and early mornings.", color: "#5fa8e8", light: "#dcefff", deep: "#215a8c",
+    stages: ["Puff", "Drift", "Dreamer", "Moonling", "Nightkeeper"] },
+  { id: "craft", name: "Craft", blurb: "Making, building, practising.", color: "#f2b632", light: "#fff1c9", deep: "#8a5f00",
+    stages: ["Bolt", "Tinker", "Gearling", "Forgebot", "Titan"] },
+  { id: "heart", name: "Heart", blurb: "High-fives and days shared.", color: "#f07fae", light: "#ffe3ef", deep: "#94275a",
+    stages: ["Bun", "Buddy", "Charmer", "Heartguard", "Paladin"] },
+  { id: "grit", name: "Grit", blurb: "Showing up, day after day.", color: "#58b67e", light: "#dcf3e4", deep: "#1f6b40",
+    stages: ["Seed", "Sprout", "Sapling", "Oakheart", "Worldtree"] },
+];
+
+export const PILLAR_BY_ID = Object.fromEntries(PILLARS.map((p) => [p.id, p])) as Record<PillarId, Pillar>;
+
+/** Points needed to reach each form (index = stage). */
+export const STAGE_AT = [0, 3, 10, 25, 50] as const;
+
+const KEYWORDS: [PillarId, RegExp][] = [
+  ["body", /\b(move|moving|gym|run|jog|walk|step|steps|workout|work out|exercise|stretch|yoga|sport|lift|swim|bike|cycle|hike|push.?ups?|train|cardio|dance|10k|pilates|climb)/i],
+  ["rest", /\b(sleep|wake|bed|early|meditat|breath|rest|nap|screen|phone|water|hydrat|calm|relax)/i],
+  ["mind", /\b(read|study|learn|book|journal|language|duolingo|class|homework|lecture|podcast|news|pages?)/i],
+  ["craft", /\b(make|create|build|draw|paint|music|code|coding|cook|clean|practi[cs]e|guitar|piano|sing|write|design|craft|knit|photo)/i],
+];
+
+/** Default pillar for a habit label. Unknown habits go to Craft. */
+export function guessPillar(label: string): Exclude<PillarId, "heart" | "grit"> {
+  for (const [id, re] of KEYWORDS) if (re.test(label)) return id as Exclude<PillarId, "heart" | "grit">;
+  return "craft";
+}
+
+export type PillarState = {
+  pillar: Pillar;
+  points: number;
+  stage: number; // 0..4
+  next: number | null; // points for next stage
+  progress: number; // 0..1 toward next stage (1 at max)
+  /** Hexagon radius 0..1 */
+  radius: number;
+  sources: string[];
+};
+
+export function stageFor(points: number) {
+  const stage = STAGE_AT.findLastIndex((t) => points >= t);
+  const next = STAGE_AT[stage + 1] ?? null;
+  const progress = next === null ? 1 : (points - STAGE_AT[stage]) / (next - STAGE_AT[stage]);
+  return { stage, next, progress };
+}
+
+/**
+ * Score each pillar. Habit pillars come from habit check-ins (mapping can be
+ * overridden per habit); Heart = high-fives sent + received + shared days;
+ * Grit = active days.
+ */
+export function pillarStates(stats: MyStats, overrides: Record<string, PillarId> = {}): PillarState[] {
+  const points: Record<PillarId, number> = { body: 0, mind: 0, rest: 0, craft: 0, heart: 0, grit: 0 };
+  const sources: Record<PillarId, string[]> = { body: [], mind: [], rest: [], craft: [], heart: [], grit: [] };
+  for (const h of stats.habits) {
+    const id = overrides[h.habit_id] ?? guessPillar(h.label);
+    points[id] += h.total;
+    sources[id].push(h.label);
+  }
+  points.heart = stats.cheers_sent + stats.cheers_received + stats.shared_days;
+  sources.heart = ["High-fives sent", "High-fives received", "Days shared with a friend"];
+  points.grit = stats.active_days;
+  sources.grit = ["Days you showed up"];
+  return PILLARS.map((pillar) => {
+    const { stage, next, progress } = stageFor(points[pillar.id]);
+    return {
+      pillar, points: points[pillar.id], stage, next, progress, sources: sources[pillar.id],
+      radius: Math.max(0.08, Math.min(1, (stage + (next === null ? 0 : progress)) / 4)),
+    };
+  });
+}

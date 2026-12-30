@@ -82,10 +82,10 @@ A league opens as a phone-style app with five tabs (`?tab=` keeps your place on 
 | Tab | What's there | Sub-pages |
 | --- | --- | --- |
 | **Friends** | Snapchat-style chat list of everyone who shares a league with you, plus the league group chat | Chats · Quick Add (your add link, username search placeholder, sample suggestions in local mode) |
-| **League** | Clash Royale clan-style header: crest, League LP, members, today, duo-day quest, reset countdown; ⋯ menu to switch, join or start leagues; host-only Invite and **Manage** (transfer hosting, recommended; or delete the league after typing its name) | Members (tap for a profile, high-five, **View hexagon**) · Wins (photo wall of the last 7 days, filter by friend, full-screen viewer with 👍/👎 "does this count?") · Chat (group chat with real check-in activity) · Ranks (crest ladder with who's where) |
-| **Tasks** (centre) | Photo check-ins, undo from the check-in's sheet, yesterday until 2 am, plan-together sheet | Daily · Weekly (quests derived from the week: show up 5 days, one perfect day, 3 duo days, check-in total) |
-| **Stats** | Your crest and week | Hexagon (six pillars; tap a pillar's name or its **i** to see which tasks grow it) · Numbers (all-time LP, streaks, days shared, high-fives, LP by week, per-habit totals) |
-| **Profile** | You, your crest and leagues | Settings: display name, your leagues, **Privacy** (show my hexagon to league members), theme, and sign out (asks first) |
+| **League** | Clash Royale clan-style header: crest, League LP, members, today, duo-day quest, reset countdown; ⋯ menu to switch, join or start leagues, or **Leave** (members); host-only Invite and **Manage** (rename the league; add, rename or remove habits; transfer hosting, recommended; or delete the league after typing its name) | Members (tap for a profile, high-five, **View hexagon**; the host can **Remove from league**) · Wins (photo wall of the last 7 days, filter by friend, full-screen viewer with the caption, 👍/👎 "does this count?" and emoji reactions) · Chat (group chat with real check-in activity) · Ranks (crest ladder with who's where) |
+| **Tasks** (centre) | Activity bell; first-run tips; last week's recap (Mon–Wed, shareable as an image); photo check-ins with confetti and a buzz (bigger for a perfect day); an optional caption from the check-in's sheet; undo; rest days; yesterday until 2 am; plan-together sheet | Daily · Weekly (quests derived from the week: show up 5 days, one perfect day, 3 duo days, check-in total) |
+| **Stats** | Your crest and week | Hexagon (six pillars; tap a pillar's name or its **i** to see which tasks grow it) · Calendar (month heatmap of your days and rest days; tap a day for its photos) · Numbers (all-time LP, streaks, days shared, high-fives, LP by week, per-habit totals) |
+| **Profile** | You, your crest and leagues | Settings: display name, your leagues, **Reminders**, **Privacy** (show my hexagon to league members), theme, and sign out (asks first) |
 
 **Pillars.** Body, Mind, Rest and Craft grow from habit check-ins (habits are placed by keyword; move one from its pillar sheet and the choice is saved to your account). Heart = high-fives sent + received + days shared. Grit = days you showed up. Each pillar has its own creature with five forms at 0/3/10/25/50 points, cute to cool (Ember → Phoenix, Hoot → Archmage, Puff → Nightkeeper, Bolt → Titan, Bun → Paladin, Seed → Worldtree). In local mode `/demo/creatures` shows every form.
 
@@ -94,6 +94,24 @@ A league opens as a phone-style app with five tabs (`?tab=` keeps your place on 
 **Thumbs.** Everyone in the league can see each photo and give it 👍 (counts) or 👎 (doesn't count); tap again to take it back. Only totals are shown, not who voted, you can't vote on your own photo, and thumbs don't change points yet.
 
 **Hexagon privacy.** League members can open each other's hexagon from the member sheet (or a friend's profile). Turn off Profile → Privacy to keep yours to yourself; others then see a lock.
+
+**Leaving and removing.** A member can leave from the League ⋯ menu; the host can remove a member from their member sheet. Either way that person's check-ins and photos in the league are deleted (storage files too), and removing someone renews the invite link so the old one stops working. Hosts can't leave: transfer or delete first.
+
+**Habits after creation.** The host can add (up to 5 active), rename and remove habits. A removed habit is *retired*: it leaves everyone's daily list and the perfect-day count, but check-ins already made keep their points, and Stats shows it as retired.
+
+**Rest days.** Up to two per Monday–Sunday week, per league, for today or the next two weeks. A rest day keeps a streak alive without adding to it, and reminders skip it.
+
+**Captions and emojis.** Your own check-in can carry an optional caption (≤80 characters), shown on Wins and in your calendar. League members can react to others' photos with 🔥 💪 👏 😂 😮 ❤️; unlike thumbs, emojis show who sent them.
+
+**Activity.** The bell (Tasks and Friends) lists the last 14 days across your leagues: new members, high-fives, emoji reactions, plans, thumbs totals on your photos (never who voted) and becoming host. Opening it clears the count.
+
+**Pull to refresh.** Swipe down at the top of any tab on a phone to reload the league.
+
+**Reminders (web push).** Profile → Reminders: a daily reminder at a time you pick, sent only if you haven't checked in or rested anywhere that day, and an optional "last call" between 1 and 2 am when yesterday is still empty. Settings are per device. On iPhone they work only in the installed app (iOS 16.4+). To switch them on for a deployment:
+1. `npx web-push generate-vapid-keys`, then set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:`) in Vercel.
+2. Set `SUPABASE_SERVICE_ROLE_KEY` (server only) and `CRON_SECRET` (any long random string) in Vercel, and redeploy.
+3. Something must call `POST /api/cron/reminders` with `Authorization: Bearer $CRON_SECRET` every 15 minutes. `.github/workflows/reminders.yml` does this once the repository secrets `APP_URL` and `CRON_SECRET` exist (Vercel's own cron on the Hobby plan only runs daily).
+Each push is claimed once per local day, so overlapping or retried runs never double-send; endpoints the push service reports gone are forgotten.
 
 **Profile pictures.** Tap your picture in **Profile** (or on the home page) to take, choose, view or remove one. `src/features/avatar/` holds everything: `Avatar` (used wherever a person appears; pass a user id as `seed`), the editor, and `image-bytes.ts`, which checks files by content.
 - The phone crops to at most 512px and re-encodes as WebP (JPEG in Safari), which drops EXIF and GPS. `/api/avatar` checks the file again and strips any metadata left.
@@ -173,6 +191,18 @@ All are `SECURITY DEFINER` with `search_path = ''`, `EXECUTE` granted only to `a
 | `react_to_proof(p_checkin_id, p_vote)` | someone else's check-in in your league; 1, -1, or 0/null to clear | `{up, down, mine}`. `league_feed` items carry the same `reactions` | `invalid_checkin`, `cannot_react_own`, `invalid_vote` |
 | `transfer_league(p_league_id, p_new_owner)` | host only; another member | void; the active invite moves with it | `not_league_owner`, `invalid_member` |
 | `delete_league(p_league_id, p_confirm)` | host only; the league's name (case and spaces ignored) | `{removed_paths}`; everything in the league is removed. The caller may then delete those storage files and calls `forget_deleted_paths(p_paths)` | `not_league_owner`, `confirm_mismatch` |
+| `leave_league(p_league_id)` | a league you're in, not as host | `{removed_paths}` to delete from storage | `not_a_member`, `host_cannot_leave` |
+| `remove_member(p_league_id, p_user_id)` | host only; another member | `{removed_paths}`; renews the invite | `not_league_owner`, `invalid_member` |
+| `rename_league(p_league_id, p_name)` | host only | the trimmed name | `not_league_owner`, `invalid_name` |
+| `add_habit(p_league_id, p_label)` / `rename_habit(p_habit_id, p_label)` / `retire_habit(p_habit_id)` | host only; labels 1–40, unique among active habits; at most 5 active, never fewer than 1 | habit id / label / void | `not_league_owner`, `invalid_habit`, `invalid_habit_label`, `duplicate_habit`, `invalid_habit_count`, `last_habit` |
+| `set_checkin_caption(p_checkin_id, p_caption)` | your own check-in; ≤80 characters, empty clears | the caption or null | `invalid_checkin`, `invalid_caption` |
+| `set_rest_day(p_league_id, p_date, p_rest)` | today to 13 days ahead; two per week | `{rest_today, rest_left}` | `invalid_rest_day`, `rest_days_used` |
+| `toggle_proof_emoji(p_checkin_id, p_emoji)` | someone else's check-in in your league | `[{emoji, count, mine, names}]`; feed items carry the same `emojis` and `caption` | `invalid_checkin`, `cannot_react_own`, `invalid_emoji` |
+| `my_activity()` / `mark_activity_seen()` | — | `{seen_at, unread, items:[{kind, at, league_id, league_name, actor_id, actor_name, habit_label, checkin_id, up, down, emoji, unread}]}` | — |
+| `my_calendar(p_league_id, p_month)` | a date in the month | `{month, today, first_day, checkins:[{checkin_id, date, habit_label, caption, counts, path}], rest_days}` | `not_a_member` |
+| `my_week_recap(p_league_id)` | league | last Monday–Sunday: `{week_start, week_end, league_name, points, rank, members, days, active_days, perfect_days, habit_count, top}` | `not_a_member` |
+| `save_reminders(endpoint, p256dh, auth, time_zone, remind_at, last_call)` / `my_reminders(endpoint)` | this device's push subscription; all off forgets it | `{remind_at, last_call}` | `invalid_subscription`, `invalid_time_zone` |
+| `claim_due_reminders(p_now)` / `forget_push_endpoint(endpoint)` | **service role only** (used by `/api/cron/reminders`) | rows `(endpoint, p256dh, auth, kind)` | — |
 | `league_standings(p_league_id)` | league | `{week_start, week_end, rows:[{user_id,display_name,points,rank,trust,is_me}]}` | `not_a_member` |
 
 `league_today` returns `{date, points, habits:[{habit_id,label,completed,checkin_id,status,counts}], grace}`, where `grace` is the same shape for yesterday while it is still open (before 02:00), otherwise null. `status` is `clear | challenged | upheld | rejected | appealing`; `points` only counts check-ins with `counts = true`.
@@ -181,7 +211,7 @@ The visual league experience uses `league_snapshot(league_id)` → `{today, week
 
 Existing check-ins made before the photo migration are preserved. The feed labels them as predating photo check-ins, including seeded demo history. New demo uploads go through the complete photo validation pipeline.
 
-Internal helpers (not executable by API roles): `local_date`, `week_start`, `require_user`, `standings_on(league, date)`, `app_now` (clock; tests replace it), `day_is_open`, `proof_taken_at`, `check_proof_upload`, `challenge_tally`, `checkin_state`, `league_trust`, `day_habits`, `member_league_tz`, `stats_for`. Storage policy helpers `proof_can_upload/read/delete` are executable by `authenticated` because policies run as the caller.
+Internal helpers (not executable by API roles): `local_date`, `week_start`, `require_user`, `standings_on(league, date)`, `app_now` (clock; tests replace it), `day_is_open`, `proof_taken_at`, `check_proof_upload`, `challenge_tally`, `checkin_state`, `league_trust`, `day_habits`, `member_league_tz`, `require_host`, `drop_member`, `check_habit_label`, `proof_emoji_summary`, `habit_is_active` (trigger), `showed_up`, `stats_for`. Storage policy helpers `proof_can_upload/read/delete` are executable by `authenticated` because policies run as the caller.
 
 ### Date and scoring rules
 
@@ -242,12 +272,12 @@ Hosted Supabase settings (Authentication):
 `npm run test:e2e` (once: `npx playwright install chromium`) runs two Playwright projects:
 
 - **auth** (`tests/e2e/auth.spec.ts`): sign-in, sessions, email links and update notices. It builds the app twice in temp folders against an in-memory Supabase stand-in (`tests/e2e/supabase-stub.mjs`), so it never touches the real project.
-- **app** (`tests/e2e/tabs.spec.ts`, `design.spec.ts`, `avatars.spec.ts`): a two-friend journey through every tab (thumbs, viewing and hiding hexagons, sign-out from Profile, handing over and deleting a league), accessibility (axe) and overflow at 320/390/768/1440px, keyboard and reduced motion, login/dashboard accessibility and the Monday preview. `avatars.spec.ts` covers profile pictures: Alex and Sam seeing each other's everywhere, crop and rotation matching the saved file, refused files, failed and offline saves, camera, privacy and accessibility; it puts back whatever pictures Alex and Sam had. It starts local mode on port 3000 when the port is free and uses temporary accounts in the local database.
+- **app** (`tests/e2e/tabs.spec.ts`, `design.spec.ts`, `avatars.spec.ts`, `everyday.spec.ts`; a `warmup` step loads each page once first so parallel workers don't race a cold dev compile): a two-friend journey through every tab (thumbs, viewing and hiding hexagons, sign-out from Profile, handing over and deleting a league), accessibility (axe) and overflow at 320/390/768/1440px, keyboard and reduced motion, login/dashboard accessibility and the Monday preview. `avatars.spec.ts` covers profile pictures: Alex and Sam seeing each other's everywhere, crop and rotation matching the saved file, refused files, failed and offline saves, camera, privacy and accessibility; it puts back whatever pictures Alex and Sam had. `everyday.spec.ts` covers first-run tips, host edits, captions, emoji reactions, the activity inbox, rest days, the calendar, the reminders sheet, leaving and removing (old invite refused), with axe checks on each new sheet. It starts local mode on port 3000 when the port is free and uses temporary accounts in the local database.
 
 Run one with `npx playwright test --project=app`. Neither is part of `npm run check`. Screenshots and traces go to ignored `artifacts/` and `test-results/`.
 
 
-`npm test` runs `tests/db/*.test.ts` (league, verification in strict mode, weekly, social, tabs: relaxed proof, `my_stats`, `my_friends`; profile: hexagon privacy, saved pillars, thumbs, host transfer and delete) against an in-process Postgres (PGlite) that applies every migration from `supabase/migrations` over a tiny stand-in for Supabase's `auth` schema, roles and storage tables, with a pinnable clock (`tests/db/harness.ts`). It covers: league creation validation, join idempotency, invite revocation, check-in repeat/undo, time-zone day computation, Monday boundary, tie ranking and zero members, third-account isolation, direct-write denial, and grants on internal functions. The verification suite covers photo dates across zones and offsets, the 02:00 grace window, reused and foreign photos, challenge eligibility and windows, blind votes, majority/tie/quorum outcomes, appeals, trust scoring, two-person leagues and storage policies. Plain unit tests cover redirect sanitising, week formatting, EXIF parsing, pillars and weekly quests, auth messages and PWA platform detection.
+`npm test` runs `tests/db/*.test.ts` (league, verification in strict mode, weekly, social, tabs: relaxed proof, `my_stats`, `my_friends`; profile: hexagon privacy, saved pillars, thumbs, host transfer and delete; everyday: host edits and retired habits, captions, emojis, inbox, rest days and streaks, calendar, recap, leaving and removing; reminders: who is due when, once per day, last call) against an in-process Postgres (PGlite) that applies every migration from `supabase/migrations` over a tiny stand-in for Supabase's `auth` schema, roles and storage tables, with a pinnable clock (`tests/db/harness.ts`). It covers: league creation validation, join idempotency, invite revocation, check-in repeat/undo, time-zone day computation, Monday boundary, tie ranking and zero members, third-account isolation, direct-write denial, and grants on internal functions. The verification suite covers photo dates across zones and offsets, the 02:00 grace window, reused and foreign photos, challenge eligibility and windows, blind votes, majority/tie/quorum outcomes, appeals, trust scoring, two-person leagues and storage policies. Plain unit tests cover redirect sanitising, week formatting, EXIF parsing, pillars and weekly quests, auth messages and PWA platform detection.
 
 
 The harness is a stand-in, so also confirm against real Supabase when you change policies: `npx supabase db reset` then run the smoke test above.

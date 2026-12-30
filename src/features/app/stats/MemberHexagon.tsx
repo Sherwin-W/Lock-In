@@ -30,7 +30,11 @@ export function MemberHexagonSheet({ leagueId, member, onClose }: {
   return <>
     <Sheet open onClose={onClose} title={`${name}'s hexagon`} tall>
       <div className="flex justify-center mb-2"><Avatar name={name} seed={member.user_id} size={64} /></div>
-      {!current && <p className="small muted-2" role="status">Loading…</p>}
+      {!current && <div role="status" aria-busy="true" className="grid justify-items-center gap-3 py-4">
+        <span className="sr-only">Loading their hexagon…</span>
+        <div className="skeleton" aria-hidden style={{ width: 220, height: 220, clipPath: "polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)" }} />
+        <div className="skeleton line" aria-hidden style={{ width: 160 }} />
+      </div>}
       {current?.error === "stats_private" && <div className="empty"><AppIcon name="lock" size={28} /><p>{name} keeps their hexagon private.</p></div>}
       {current?.error && current.error !== "stats_private" && <p role="alert" className="form-error">{current.error}</p>}
       {states && current?.stats && <>

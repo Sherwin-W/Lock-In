@@ -1,5 +1,6 @@
 "use client";
 
+import { InboxButton } from "../inbox/Inbox";
 import { useState } from "react";
 import { Avatar } from "@/features/avatar/Avatar";
 import { sendCheer } from "@/features/progression/social-actions";
@@ -20,10 +21,10 @@ const SAMPLE_PEOPLE = [
   { id: "sample-kai", name: "Kai", note: "Sample · learning guitar" },
 ];
 
-export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inviteUrl, localDemo, socialPending, onSocial, openChat, setOpenChat }: {
+export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inviteUrl, localDemo, socialPending, onSocial, openChat, setOpenChat, unread, onInbox }: {
   leagueId: string; leagueName: string; me: { id: string; name: string }; friends: Friend[]; week: WeekState; today: string;
   inviteUrl: string | null; localDemo: boolean; socialPending: boolean; onSocial: SocialAction;
-  openChat: string | null; setOpenChat: (id: string | null) => void;
+  openChat: string | null; setOpenChat: (id: string | null) => void; unread: number; onInbox: () => void;
 }) {
   const [view, setView] = useState<View>("chats");
   const [query, setQuery] = useState("");
@@ -55,6 +56,7 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
     <header className="tab-head">
       <div className="min-w-0"><p className="tab-kicker">{friends.length} {friends.length === 1 ? "friend" : "friends"}</p><h1 className="tab-title">Friends</h1></div>
       <div className="flex gap-1">
+        <InboxButton unread={unread} onOpen={onInbox} />
         <button type="button" className="icon-btn" aria-label="Search friends" onClick={() => { setSearching((s) => !s); setView("chats"); }}><AppIcon name="search" /></button>
         <button type="button" className="icon-btn accent" aria-label="Add friends" onClick={() => setView("add")}><AppIcon name="plus" /></button>
       </div>

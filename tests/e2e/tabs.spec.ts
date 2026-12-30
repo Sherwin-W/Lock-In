@@ -13,7 +13,9 @@ async function tab(page: Page, name: "Friends" | "League" | "Tasks" | "Stats" | 
 }
 /** Wait for the tab's entrance animation so checks see final colours. */
 async function settle(page: Page) {
-  await page.locator(".tab-page").evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  await page.locator(".tab-page").evaluate((el) => Promise.all(el.getAnimations({ subtree: true })
+    // Loading shimmers loop forever and vanish when data arrives; don't wait on them.
+    .filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
 }
 async function signup(page: Page, name: string, suffix: number) {
   await page.getByRole("button", { name: "New here? Create an account" }).click();
@@ -199,10 +201,11 @@ for (const width of [320, 390, 768, 1440]) {
     await page.getByRole("button", { name: "Try as Alex", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
     for (const [name, subs] of [["Tasks", ["Daily", "Weekly"]], ["Friends", ["Chats", "Quick Add"]], ["League", ["Members", "Wins", "Chat", "Ranks"]],
-      ["Stats", ["Hexagon", "Numbers"]], ["Profile", []]] as const) {
+      ["Stats", ["Hexagon", "Calendar", "Numbers"]], ["Profile", []]] as const) {
       await tab(page, name);
       for (const sub of subs.length ? subs : [null]) {
         if (sub) { await page.getByRole("tab", { name: new RegExp(`^${sub}`) }).click(); await settle(page); }
+        if (sub === "Calendar") await expect(page.locator(".cal-grid")).toHaveAttribute("aria-busy", "false");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}/${sub} overflows`).toBe(true);
         expect(await axe(page), `${name}/${sub}`).toEqual([]);
       }

@@ -11,13 +11,19 @@ import type { FeedItem } from "@/features/review/types";
 import { AppIcon, Segmented, Sheet } from "../ui";
 import { weeklyQuests } from "./weekly";
 import { Thumbs } from "../wins/WinsWall";
+import { InboxButton } from "../inbox/Inbox";
+import { CaptionField, FirstRunTour, RestDayCard } from "./extras";
+import { WeekRecapCard } from "./WeekRecap";
 
 type View = "daily" | "weekly";
 
-export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingId, socialPending, localDemo, onToggle, onSocial }: {
+export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingId, socialPending, localDemo, onToggle, onSocial,
+  rest, restBusy, onRest, onCaption, unread, onInbox }: {
   leagueId: string; today: TodayState; week: WeekState; feed: FeedItem[]; urls: Record<string, string>; timeZone: string;
   pendingId: string | null; socialPending: boolean; localDemo: boolean;
   onToggle: (habitId: string, date: string, file?: File) => Promise<void>; onSocial: SocialAction;
+  rest: { today: boolean; left: number }; restBusy: boolean; onRest: (rest: boolean) => void;
+  onCaption: (checkinId: string, caption: string) => Promise<boolean>; unread: number; onInbox: () => void;
 }) {
   const [view, setView] = useState<View>("daily");
   const [open, setOpen] = useState<{ habit: DayHabit; date: string } | null>(null);
@@ -48,7 +54,7 @@ export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingI
           {photo ? <img src={photo} alt="" /> : <AppIcon name={h.completed ? "check" : "camera"} size={20} />}
         </span>
         <span className="task-text"><strong>{h.label}</strong>
-          <small>{busy ? "Saving your photo…" : h.completed ? "Done · tap to see" : "Tap to add a photo"}</small></span>
+          <small className="truncate">{busy ? "Saving your photo…" : h.completed ? (h.caption ? `“${h.caption}”` : "Done · tap to see or add a caption") : "Tap to add a photo"}</small></span>
         <span className="task-lp">{h.completed ? `+${LP_PER_CHECKIN}` : `${LP_PER_CHECKIN} LP`}</span>
       </button>
     </li>;
@@ -58,13 +64,16 @@ export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingI
     {picker.input}
     <header className="tab-head">
       <div className="min-w-0"><p className="tab-kicker">{date}</p><h1 className="tab-title">Tasks</h1></div>
-      <div className="head-rank"><RankCrest level={rank.index} size={38} /><span><strong>{rank.lp}</strong> LP</span></div>
+      <div className="head-side"><InboxButton unread={unread} onOpen={onInbox} />
+        <div className="head-rank"><RankCrest level={rank.index} size={38} /><span><strong>{rank.lp}</strong> LP</span></div></div>
     </header>
+    <FirstRunTour />
 
     <Segmented label="Task type" value={view} onChange={setView}
       options={[{ id: "daily", label: "Daily", badge: left || undefined }, { id: "weekly", label: "Weekly", badge: quests.filter((q) => !q.done).length || undefined }]} />
 
     {view === "daily" ? <>
+      <WeekRecapCard leagueId={leagueId} today={today.date} />
       <section className="panel">
         <div className="panel-row"><h2 className="panel-title">Today</h2>
           <span className="count-pill">{today.habits.length - left}/{today.habits.length}</span></div>
@@ -72,6 +81,7 @@ export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingI
         {rows(today)}
         {left === 0 && <p className="all-done">That&apos;s your day, done. See you tomorrow.</p>}
       </section>
+      <RestDayCard restToday={rest.today} restLeft={rest.left} anyDone={left < today.habits.length} busy={restBusy} onRest={onRest} />
       {today.grace && <details className="panel grace">
         <summary>Yesterday · still open until 2 am</summary>
         {rows(today.grace)}
@@ -103,6 +113,8 @@ export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingI
           ? <img src={photoFor(open.habit.checkin_id)} alt={`Your photo for ${open.habit.label}`} className="done-photo" />
           : <div className="done-photo empty"><AppIcon name="check" size={32} /></div>}
         <p className="small muted-2">Counted for {open.date}. +{LP_PER_CHECKIN} LP.</p>
+        {open.habit.checkin_id && <CaptionField key={open.habit.checkin_id} initial={open.habit.caption ?? null}
+          onSave={(c) => onCaption(open.habit.checkin_id!, c)} />}
         {(() => { const item = feed.find((f) => f.checkin_id === open.habit.checkin_id); return item ? <Thumbs item={item} onReact={async () => {}} pending /> : null; })()}
         {open.habit.status === "clear" || open.habit.status === null
           ? <button type="button" className="btn-ghost danger" disabled={!!pendingId}

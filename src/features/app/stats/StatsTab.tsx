@@ -10,12 +10,13 @@ import type { MyStats } from "../types";
 import { Hexagon } from "./Hexagon";
 import { HABIT_PILLARS, PillarInfoSheet, PillarLegend } from "./PillarInfo";
 import { PillarCreature } from "./PillarCreature";
+import { CalendarView } from "./Calendar";
 import { STAGE_AT, guessPillar, pillarStates, type PillarState } from "./pillars";
 
-type View = "hexagon" | "numbers";
+type View = "hexagon" | "calendar" | "numbers";
 
-export function StatsTab({ stats, week, onStats, onError }: {
-  stats: MyStats; week: WeekState; onStats: (s: MyStats) => void; onError: (msg: string) => void;
+export function StatsTab({ leagueId, today, stats, week, onStats, onError }: {
+  leagueId: string; today: string; stats: MyStats; week: WeekState; onStats: (s: MyStats) => void; onError: (msg: string) => void;
 }) {
   const [view, setView] = useState<View>("hexagon");
   const states = useMemo(() => pillarStates(stats), [stats]);
@@ -41,7 +42,7 @@ export function StatsTab({ stats, week, onStats, onError }: {
     </header>
 
     <Segmented label="Stats view" value={view} onChange={setView}
-      options={[{ id: "hexagon", label: "Hexagon" }, { id: "numbers", label: "Numbers" }]} />
+      options={[{ id: "hexagon", label: "Hexagon" }, { id: "calendar", label: "Calendar" }, { id: "numbers", label: "Numbers" }]} />
 
     {view === "hexagon" ? <>
       <section className="panel hex-panel">
@@ -66,7 +67,8 @@ export function StatsTab({ stats, week, onStats, onError }: {
         </div>)}
       </div>
       <details className="panel legend-panel"><summary>What grows each pillar</summary><PillarLegend states={states} onInfo={setInfo} /></details>
-    </> : <Numbers stats={stats} week={week} />}
+    </> : view === "calendar" ? <CalendarView leagueId={leagueId} today={today} habitCount={week.habit_count} />
+      : <Numbers stats={stats} week={week} />}
 
     <EvolutionSheet state={picked === null ? null : states[picked]} onClose={() => setPicked(null)} habits={stats.habits} onMove={move} />
     <PillarInfoSheet state={info === null ? null : states[info]} habits={stats.habits} onClose={() => setInfo(null)} />
@@ -80,7 +82,7 @@ function Numbers({ stats, week }: { stats: MyStats; week: WeekState }) {
   const max = Math.max(1, ...bars.map((b) => b.lp));
   const tiles: [string, string | number, string][] = [
     ["All-time LP", stats.total_points * LP_PER_CHECKIN, `${stats.total_points} check-ins`],
-    ["Current streak", `${stats.current_streak}d`, stats.current_streak ? "Keep it alive today" : "Start one today"],
+    ["Current streak", `${stats.current_streak}d`, stats.rest_today ? "Resting today, streak safe" : stats.current_streak ? "Keep it alive today" : "Start one today"],
     ["Best streak", `${stats.best_streak}d`, "Days in a row"],
     ["Active days", stats.active_days, stats.first_day ? `Since ${shortDate(stats.first_day)}` : "No wins yet"],
     ["Days shared", stats.shared_days, "You + a friend"],
@@ -105,7 +107,7 @@ function Numbers({ stats, week }: { stats: MyStats; week: WeekState }) {
     <section className="panel">
       <h2 className="panel-title">Each habit</h2>
       <ul className="habit-stats">{stats.habits.map((h) => <li key={h.habit_id}>
-        <span className="min-w-0 truncate">{h.label}</span><span className="muted-2">{h.week} this week</span><strong>{h.total}</strong>
+        <span className="min-w-0 truncate">{h.label}{h.retired && <small className="muted-2"> · retired</small>}</span><span className="muted-2">{h.week} this week</span><strong>{h.total}</strong>
       </li>)}</ul>
     </section>
   </>;

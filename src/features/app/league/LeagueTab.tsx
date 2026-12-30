@@ -13,23 +13,26 @@ import type { FeedItem } from "@/features/review/types";
 import { formatWeekRange } from "@/features/leaderboard/format";
 import { AppIcon, Segmented, Sheet, useNow } from "../ui";
 import { ChatThread, type ChatMessage } from "../friends/ChatThread";
-import { deleteLeague, transferLeague } from "../actions";
+import { deleteLeague, leaveLeague, removeMember, transferLeague } from "../actions";
+import { EditLeague } from "./EditLeague";
+import type { DayHabit } from "@/features/checkin/types";
 import { MemberHexagonSheet } from "../stats/MemberHexagon";
-import { WinsWall, type ReactFn } from "../wins/WinsWall";
+import { WinsWall, type EmojiFn, type ReactFn } from "../wins/WinsWall";
 import type { LeagueSummary } from "../types";
 
 export type LeagueView = "members" | "wins" | "chat" | "ranks";
 type Member = WeekState["members"][number];
 
 export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week, feed, urls, today, leagues, invite, socialPending, onSocial, onMessage,
-  onReact, pendingReact, initialView = "members" }: {
+  onReact, onEmoji, pendingReact, habits, initialView = "members" }: {
   leagueId: string; leagueName: string; timeZone: string; createdBy: string; me: { id: string; name: string };
   week: WeekState; feed: FeedItem[]; urls: Record<string, string>; today: string; leagues: LeagueSummary[]; invite: React.ReactNode;
   socialPending: boolean; onSocial: SocialAction; onMessage: (userId: string) => void;
-  onReact: ReactFn; pendingReact: string | null; initialView?: LeagueView;
+  onReact: ReactFn; onEmoji: EmojiFn; pendingReact: string | null; habits: DayHabit[]; initialView?: LeagueView;
 }) {
   const [view, setView] = useState<LeagueView>(initialView);
-  const [sheet, setSheet] = useState<"menu" | "invite" | "manage" | null>(null);
+  const [sheet, setSheet] = useState<"menu" | "invite" | "manage" | "leave" | null>(null);
+  const [removing, setRemoving] = useState<Member | null>(null);
   const [hexFor, setHexFor] = useState<{ user_id: string; display_name: string } | null>(null);
   const isHost = createdBy === me.id;
   const [member, setMember] = useState<Member | null>(null);
@@ -72,7 +75,7 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
     <Segmented label="League view" value={view} onChange={setView}
       options={[{ id: "members", label: "Members" }, { id: "wins", label: "Wins" }, { id: "chat", label: "Chat" }, { id: "ranks", label: "Ranks" }]} />
 
-    {view === "wins" && <WinsWall items={feed} urls={urls} today={today} onReact={onReact} pendingReact={pendingReact} />}
+    {view === "wins" && <WinsWall items={feed} urls={urls} today={today} onReact={onReact} onEmoji={onEmoji} pendingReact={pendingReact} />}
 
     {view === "members" && <section className="panel">
       <div className="panel-row"><h2 className="panel-title">This week</h2><span className="tab-kicker">{formatWeekRange(week.week_start, week.week_end)}</span></div>
@@ -117,6 +120,7 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
 
     <Sheet open={!!member} onClose={() => setMember(null)} title={member?.display_name ?? ""}>
       {member && <MemberSheet member={member} week={week} leader={member.user_id === createdBy} pending={socialPending}
+        onRemove={isHost && !member.is_me ? () => { setRemoving(member); setMember(null); } : undefined}
         onCheer={() => onSocial("cheer", () => sendCheer(leagueId, member.user_id))}
         onMessage={() => { onMessage(member.user_id); setMember(null); }}
         onHexagon={() => { setHexFor({ user_id: member.user_id, display_name: member.display_name }); setMember(null); }} />}
@@ -125,19 +129,31 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
     <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} title="Leagues">
       {isHost && <button type="button" className="setting-row mb-2" onClick={() => setSheet("manage")}>
         <span className="setting-icon"><AppIcon name="crown" size={18} /></span>
-        <span className="min-w-0 flex-1 text-left"><strong className="block">Manage {leagueName}</strong><small className="muted-2">Transfer hosting or delete the league</small></span>
+        <span className="min-w-0 flex-1 text-left"><strong className="block">Manage {leagueName}</strong><small className="muted-2">Edit habits, transfer hosting or delete</small></span>
+        <AppIcon name="chevron" size={16} /></button>}
+      {!isHost && <button type="button" className="setting-row mb-2" onClick={() => setSheet("leave")}>
+        <span className="setting-icon"><AppIcon name="leave" size={18} /></span>
+        <span className="min-w-0 flex-1 text-left"><strong className="block">Leave {leagueName}</strong><small className="muted-2">Your check-ins here are removed</small></span>
         <AppIcon name="chevron" size={16} /></button>}
       <LeagueMenu current={leagueId} leagues={leagues} />
     </Sheet>
     <Sheet open={sheet === "manage"} onClose={() => setSheet(null)} title={`Manage ${leagueName}`} tall>
+      <EditLeague leagueId={leagueId} leagueName={leagueName} habits={habits} />
       <ManageLeague leagueId={leagueId} leagueName={leagueName} members={members.filter((m) => !m.is_me)} onDone={() => setSheet(null)} />
+    </Sheet>
+    <Sheet open={sheet === "leave"} onClose={() => setSheet(null)} title={`Leave ${leagueName}?`}>
+      <LeaveLeague leagueId={leagueId} leagueName={leagueName} onCancel={() => setSheet(null)} />
+    </Sheet>
+    <Sheet open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing?.display_name ?? ""}?`}>
+      {removing && <RemoveMember leagueId={leagueId} member={removing} onDone={() => setRemoving(null)} />}
     </Sheet>
     <MemberHexagonSheet leagueId={leagueId} member={hexFor} onClose={() => setHexFor(null)} />
   </div>;
 }
 
-function MemberSheet({ member, week, leader, pending, onCheer, onMessage, onHexagon }: {
+function MemberSheet({ member, week, leader, pending, onCheer, onMessage, onHexagon, onRemove }: {
   member: Member; week: WeekState; leader: boolean; pending: boolean; onCheer: () => void; onMessage: () => void; onHexagon: () => void;
+  onRemove?: () => void;
 }) {
   const r = rankProgress(member.points, week.habit_count);
   const sent = week.social?.sent.includes(member.user_id);
@@ -156,6 +172,7 @@ function MemberSheet({ member, week, leader, pending, onCheer, onMessage, onHexa
         <button type="button" className="pill-btn accent" onClick={onMessage}><AppIcon name="friends" size={16} />Message</button>
       </>}
     </div>
+    {onRemove && <button type="button" className="text-btn danger-text mt-4" onClick={onRemove}><AppIcon name="userMinus" size={16} /> Remove from league</button>}
   </div>;
 }
 
@@ -250,6 +267,53 @@ function ManageLeague({ leagueId, leagueName, members, onDone }: {
         <button type="button" className="btn-ghost danger mt-3" disabled={!!busy || typed.trim().toLowerCase() !== leagueName.trim().toLowerCase()} onClick={remove}>
           {busy === "delete" ? "Deleting…" : "Delete league for everyone"}</button>
       </section>}
+    {error && <p role="alert" className="form-error mt-3">{error}</p>}
+  </div>;
+}
+
+/** A member leaves. Their check-ins and photos in this league are deleted. */
+function LeaveLeague({ leagueId, leagueName, onCancel }: { leagueId: string; leagueName: string; onCancel: () => void }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function leave() {
+    setBusy(true); setError(null);
+    try {
+      const res = await leaveLeague(leagueId);
+      if (!res.ok) return setError(res.error);
+      router.push("/"); router.refresh();
+    } catch { setError("Couldn't connect. Please try again."); } finally { setBusy(false); }
+  }
+  return <div>
+    <p className="small">You&apos;ll stop seeing {leagueName}, and your check-ins, photos and points in it are deleted. You can come back with a new invite, starting fresh.</p>
+    <div className="flex gap-2 mt-4">
+      <button type="button" className="btn-ghost danger flex-1" disabled={busy} onClick={leave}>{busy ? "Leaving…" : "Leave league"}</button>
+      <button type="button" className="btn-ghost flex-1" disabled={busy} onClick={onCancel}>Stay</button>
+    </div>
+    {error && <p role="alert" className="form-error mt-3">{error}</p>}
+  </div>;
+}
+
+/** Host removes a member. The invite link is renewed so the old one stops working. */
+function RemoveMember({ leagueId, member, onDone }: { leagueId: string; member: Member; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function remove() {
+    setBusy(true); setError(null);
+    try {
+      const res = await removeMember(leagueId, member.user_id);
+      if (!res.ok) return setError(res.error);
+      onDone();
+    } catch { setError("Couldn't connect. Please try again."); } finally { setBusy(false); }
+  }
+  return <div>
+    <div className="flex items-center gap-3"><Avatar name={member.display_name} seed={member.user_id} size={44} />
+      <p className="small min-w-0">{member.display_name}&apos;s check-ins and photos in this league are deleted, and they stop seeing it.</p></div>
+    <p className="small advise mt-3"><AppIcon name="link" size={14} /> Your invite link changes too, so the old one stops working. Share the new one with anyone still on their way.</p>
+    <div className="flex gap-2 mt-4">
+      <button type="button" className="btn-ghost danger flex-1" disabled={busy} onClick={remove}>{busy ? "Removing…" : `Remove ${member.display_name}`}</button>
+      <button type="button" className="btn-ghost flex-1" disabled={busy} onClick={onDone}>Cancel</button>
+    </div>
     {error && <p role="alert" className="form-error mt-3">{error}</p>}
   </div>;
 }

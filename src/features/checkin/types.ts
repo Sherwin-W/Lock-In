@@ -7,6 +7,7 @@ export type DayHabit = {
   checkin_id: string | null;
   status: CheckinStatus | null;
   counts: boolean; // earns its point right now
+  caption?: string | null;
 };
 
 export type DayState = {

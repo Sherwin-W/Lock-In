@@ -13,8 +13,9 @@ import { setHexagonPublic } from "../actions";
 import { THEMES, THEME_KEY, type ThemeId } from "../theme";
 import { AppIcon, Sheet, useDeviceState, type IconName } from "../ui";
 import type { LeagueSummary } from "../types";
+import { RemindersSettings } from "./Reminders";
 
-type SheetId = "name" | "theme" | "leagues" | "signout";
+type SheetId = "name" | "theme" | "leagues" | "signout" | "reminders";
 
 export function ProfileTab({ me, week, leagues, currentLeague, hexagonPublic, onHexagonPublic, onPicture, onError }: {
   me: { id: string; name: string }; week: WeekState; leagues: LeagueSummary[]; currentLeague: string;
@@ -23,6 +24,7 @@ export function ProfileTab({ me, week, leagues, currentLeague, hexagonPublic, on
   const [sheet, setSheet] = useState<SheetId | null>(null);
   const [saving, setSaving] = useState(false);
   const [theme] = useDeviceState<ThemeId>(THEME_KEY, "cream");
+  const [reminders, setReminders] = useDeviceState<string>("hl-reminders", "Off");
   const rank = rankProgress(week.members.find((m) => m.is_me)?.points ?? 0, week.habit_count);
 
   async function togglePrivacy() {
@@ -54,6 +56,10 @@ export function ProfileTab({ me, week, leagues, currentLeague, hexagonPublic, on
       {row("league", "Your leagues", String(leagues.length), "leagues")}
     </section>
 
+    <section className="settings" aria-labelledby="s-notify"><h2 id="s-notify" className="list-title">Notifications</h2>
+      {row("bell", "Reminders", reminders, "reminders")}
+    </section>
+
     <section className="settings" aria-labelledby="s-privacy"><h2 id="s-privacy" className="list-title">Privacy</h2>
       <div className="setting-row">
         <span className="setting-icon"><AppIcon name="stats" size={18} /></span>
@@ -76,6 +82,7 @@ export function ProfileTab({ me, week, leagues, currentLeague, hexagonPublic, on
     </section>
 
     <Sheet open={sheet === "name"} onClose={() => setSheet(null)} title="How friends see you"><DisplayNameForm current={me.name} /></Sheet>
+    <Sheet open={sheet === "reminders"} onClose={() => setSheet(null)} title="Reminders"><RemindersSettings onSaved={setReminders} /></Sheet>
     <Sheet open={sheet === "theme"} onClose={() => setSheet(null)} title="Appearance"><ThemePicker /></Sheet>
     <Sheet open={sheet === "leagues"} onClose={() => setSheet(null)} title="Your leagues">
       <ul className="person-list">{leagues.map((l) => <li key={l.id}>

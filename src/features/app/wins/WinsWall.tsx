@@ -2,10 +2,33 @@
 
 import { useEffect, useState } from "react";
 import { Avatar, colorFor } from "@/features/avatar/Avatar";
-import type { FeedItem, Reactions } from "@/features/review/types";
+import { EMOJIS, type FeedItem, type Reactions } from "@/features/review/types";
 import { AppIcon, Overlay, Sheet, shortDate } from "../ui";
 
 export type ReactFn = (checkinId: string, vote: 1 | -1 | 0) => Promise<void>;
+export type EmojiFn = (checkinId: string, emoji: string) => Promise<void>;
+
+/** Emoji reactions, with names. Others' photos get a picker; your own shows who reacted. */
+export function Emojis({ item, onEmoji, dark = false }: { item: FeedItem; onEmoji: EmojiFn; dark?: boolean }) {
+  const [picking, setPicking] = useState(false);
+  const list = item.emojis ?? [];
+  const who = list.map((e) => `${e.emoji} ${e.names.join(", ")}`).join(" · ");
+  return <div className={`emojis ${dark ? "dark" : ""}`}>
+    <div className="emoji-row" role="group" aria-label="Reactions">
+      {list.map((e) => item.is_me
+        ? <span key={e.emoji} className="emoji-chip" aria-label={`${e.emoji} from ${e.names.join(", ")}`}>{e.emoji}<b>{e.count}</b></span>
+        : <button key={e.emoji} type="button" className="emoji-chip" aria-pressed={e.mine} onClick={() => onEmoji(item.checkin_id, e.emoji)}
+          aria-label={`${e.emoji} ${e.count}${e.mine ? ", yours. Tap to take it back" : ""}`}>{e.emoji}<b>{e.count}</b></button>)}
+      {!item.is_me && <button type="button" className="emoji-chip add" aria-expanded={picking} onClick={() => setPicking((v) => !v)}
+        aria-label="Add a reaction">{picking ? <AppIcon name="close" size={14} /> : <><AppIcon name="plus" size={14} /><span aria-hidden>🙂</span></>}</button>}
+    </div>
+    {picking && <div className="emoji-picker" role="group" aria-label="Pick a reaction">{EMOJIS.map((e) => {
+      const mine = list.some((x) => x.emoji === e && x.mine);
+      return <button key={e} type="button" aria-pressed={mine} onClick={() => { void onEmoji(item.checkin_id, e); setPicking(false); }}>{e}</button>;
+    })}</div>}
+    {list.length > 0 && <p className="emoji-names">{who}</p>}
+  </div>;
+}
 
 /** Thumbs up / down for a photo. Your own photo shows the counts only. */
 export function Thumbs({ item, onReact, pending, dark = false }: { item: FeedItem; onReact: ReactFn; pending: boolean; dark?: boolean }) {
@@ -24,8 +47,8 @@ export function Thumbs({ item, onReact, pending, dark = false }: { item: FeedIte
 }
 
 /** Photo wall of the league's last 7 days, inside the League tab. */
-export function WinsWall({ items, urls, today, onReact, pendingReact }: {
-  items: FeedItem[]; urls: Record<string, string>; today: string; onReact: ReactFn; pendingReact: string | null;
+export function WinsWall({ items, urls, today, onReact, onEmoji, pendingReact }: {
+  items: FeedItem[]; urls: Record<string, string>; today: string; onReact: ReactFn; onEmoji: EmojiFn; pendingReact: string | null;
 }) {
   const [who, setWho] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -68,6 +91,7 @@ export function WinsWall({ items, urls, today, onReact, pendingReact }: {
         {url ? <img src={url} alt="" loading="lazy" /> : <span className="win-text">{item.habit_label}</span>}
         <span className="win-cap"><Avatar name={item.display_name} seed={item.user_id} size={18} /><span className="truncate">{item.is_me ? "You" : item.display_name}</span></span>
         {(r.up > 0 || r.down > 0) && <span className="win-thumbs" aria-hidden>👍{r.up} 👎{r.down}</span>}
+        {item.emojis?.length ? <span className="win-emojis" aria-hidden>{item.emojis.slice(0, 3).map((e) => e.emoji).join("")}</span> : null}
       </button></li>;
     })}</ul> : <div className="empty"><AppIcon name="camera" size={28} /><p>No wins yet. Check in from Tasks and your photo shows up here.</p></div>}
 
@@ -85,8 +109,10 @@ export function WinsWall({ items, urls, today, onReact, pendingReact }: {
         {!current.proofs.some((p) => urls[p.path]) && <p className="viewer-empty">This win was logged before photos were required.</p>}
       </div>
       <div className="viewer-bottom" onClick={(e) => e.stopPropagation()}>
+        {current.caption && <p className="viewer-caption">“{current.caption}”</p>}
         <p className="viewer-ask">{current.is_me ? "Your photo" : `Does this count for “${current.habit_label}”?`}</p>
         <Thumbs item={current} onReact={onReact} pending={pendingReact === current.checkin_id} dark />
+        <Emojis item={current} onEmoji={onEmoji} dark />
         <div className="viewer-nav">
           <button type="button" className="icon-btn light" disabled={index === 0} onClick={() => go(index - 1)} aria-label="Previous"><AppIcon name="back" /></button>
           <span>{index + 1} / {shown.length}</span>
@@ -98,6 +124,7 @@ export function WinsWall({ items, urls, today, onReact, pendingReact }: {
     <Sheet open={about} onClose={() => setAbout(false)} title="Wins and thumbs">
       <p className="small">Every check-in photo from your league lands here for 7 days. Tap someone&apos;s circle to see just their wins.</p>
       <p className="small mt-3">Open a photo and give it a thumbs up if it fits the task, or a thumbs down if it doesn&apos;t. Tap again to take it back. Everyone sees the totals, not who voted.</p>
+      <p className="small mt-3">Add an emoji to cheer a photo on. Emojis show who sent them.</p>
       <p className="small muted-2 mt-3">Thumbs don&apos;t change points yet. They show the league what everyone thinks.</p>
     </Sheet>
   </section>;

@@ -9,14 +9,19 @@ import { getLeagueSnapshot, type LeagueSnapshot } from "@/features/progression/a
 import type { SocialAction } from "@/features/progression/PlanCard";
 import { RANKS, rankProgress } from "@/features/progression/ranks";
 import { friendlyError } from "@/lib/result";
-import { getMyFriends, getMyStats, reactToProof } from "./actions";
+import { getActivity, getMyFriends, getMyStats, markActivitySeen, reactToProof, setCaption, setRestDay, toggleEmoji } from "./actions";
+import { Celebrate, type Burst } from "./Celebrate";
+import { InboxSheet } from "./inbox/Inbox";
+import { usePullToRefresh } from "./usePullToRefresh";
 import { FriendsTab } from "./friends/FriendsTab";
 import { LeagueTab, type LeagueView } from "./league/LeagueTab";
 import { ProfileTab } from "./profile/ProfileTab";
 import { StatsTab } from "./stats/StatsTab";
 import { TasksTab } from "./tasks/TasksTab";
 import { AppIcon, type IconName } from "./ui";
-import type { Friend, LeagueSummary, MyStats, TabId } from "./types";
+import type { Activity, Friend, LeagueSummary, MyStats, TabId } from "./types";
+import type { EmojiReaction } from "@/features/review/types";
+import type { DayState } from "@/features/checkin/types";
 
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: "friends", label: "Friends", icon: "friends" },
@@ -44,6 +49,10 @@ export function AppShell(props: {
   const [pendingReact, setPendingReact] = useState<string | null>(null);
   const [hexagonPublic, setHexagonPublic] = useState(props.initialStats.hexagon_public ?? true);
   const { avatars, merge: mergeAvatars, setOne: setAvatar } = useAvatarStore(props.initial.avatars);
+  const [activity, setActivity] = useState<Activity | null>(null);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [burst, setBurst] = useState<Burst | null>(null);
+  const [restBusy, setRestBusy] = useState(false);
   const busy = useRef(false);
   const revision = useRef(0);
   const week = snapshot.week;
@@ -71,6 +80,36 @@ export function AppShell(props: {
       if (res.ok && startedAt === revision.current) apply(res.data);
     } catch { /* offline: keep what we have */ }
   }, [leagueId, apply]);
+  // Inbox: on load, every minute and when the app comes back to the front.
+  const loadActivity = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    try { const r = await getActivity(); if (r.ok) setActivity(r.data); } catch { /* offline */ }
+  }, []);
+  useEffect(() => {
+    void loadActivity();
+    const timer = setInterval(loadActivity, 60_000);
+    window.addEventListener("focus", loadActivity);
+    return () => { clearInterval(timer); window.removeEventListener("focus", loadActivity); };
+  }, [loadActivity]);
+  function openInbox() {
+    setInboxOpen(true);
+    if (activity?.unread) {
+      setActivity((a) => a && { ...a, unread: 0 });
+      void markActivitySeen().catch(() => {});
+    }
+  }
+  function closeInbox() {
+    setInboxOpen(false);
+    setActivity((a) => a && { ...a, items: a.items.map((i) => ({ ...i, unread: false })) });
+  }
+
+  const { pull, refreshing } = usePullToRefresh(async () => {
+    const [snap, st] = await Promise.all([getLeagueSnapshot(leagueId), getMyStats(leagueId), loadActivity()]);
+    if (snap.ok) apply(snap.data);
+    if (st.ok) setStats(st.data);
+    if (tab === "friends") { const f = await getMyFriends(); if (f.ok) setFriends(f.data); }
+  });
+
   useEffect(() => {
     const timer = setInterval(refresh, 20_000);
     window.addEventListener("focus", refresh);
@@ -106,7 +145,10 @@ export function AppShell(props: {
       const before = rankProgress(myPoints, week.habit_count);
       const after = rankProgress(res.data.week.members.find((m) => m.is_me)?.points ?? 0, res.data.week.habit_count);
       apply(res.data);
-      setToast({ text: file ? `+${after.lp - before.lp || 20} LP. Nice.` : "Check-in removed.", tone: "good" });
+      const day = res.data.today.date === date ? res.data.today : res.data.today.grace;
+      const perfect = !!file && !!day && day.habits.length > 0 && day.habits.every((h) => h.completed);
+      if (file) setBurst({ id: Date.now(), big: perfect });
+      setToast({ text: file ? (perfect ? `Perfect day! +${after.lp - before.lp || 20} LP` : `+${after.lp - before.lp || 20} LP. Nice.`) : "Check-in removed.", tone: "good" });
       if (file && after.index > before.index) setPromotion(after.index);
       void getMyStats(leagueId).then((r) => { if (r.ok) setStats(r.data); }).catch(() => {});
     } catch (e) {
@@ -150,18 +192,68 @@ export function AppShell(props: {
   }
   const showError = (text: string) => setToast({ text, tone: "bad" });
 
+  // Emoji reactions: optimistic toggle, then the server's list.
+  async function emoji(checkinId: string, e: string) {
+    const item = snapshot.feed.find((f) => f.checkin_id === checkinId);
+    if (!item) return;
+    const before = item.emojis ?? [];
+    const had = before.find((x) => x.emoji === e && x.mine);
+    const after: EmojiReaction[] = had
+      ? before.map((x) => x.emoji === e ? { ...x, count: x.count - 1, mine: false, names: x.names.filter((n) => n !== me.name) } : x).filter((x) => x.count > 0)
+      : before.some((x) => x.emoji === e)
+        ? before.map((x) => x.emoji === e ? { ...x, count: x.count + 1, mine: true, names: [...x.names, me.name] } : x)
+        : [...before, { emoji: e, count: 1, mine: true, names: [me.name] }];
+    const patch = (list: EmojiReaction[]) => setSnapshot((s) => ({ ...s, feed: s.feed.map((f) => f.checkin_id === checkinId ? { ...f, emojis: list } : f) }));
+    revision.current += 1; patch(after);
+    try {
+      const res = await toggleEmoji(checkinId, e);
+      if (res.ok) patch(res.data); else { patch(before); showError(res.error); }
+    } catch { patch(before); showError("Couldn’t connect. Please try again."); }
+  }
+
+  async function caption(checkinId: string, text: string) {
+    try {
+      const res = await setCaption(checkinId, text);
+      if (!res.ok) { showError(res.error); return false; }
+      revision.current += 1;
+      const fix = <D extends DayState>(d: D): D => ({ ...d, habits: d.habits.map((h) => h.checkin_id === checkinId ? { ...h, caption: res.data } : h) });
+      setSnapshot((s) => ({ ...s, today: { ...fix(s.today), grace: s.today.grace && fix(s.today.grace) },
+        feed: s.feed.map((f) => f.checkin_id === checkinId ? { ...f, caption: res.data } : f) }));
+      return true;
+    } catch { showError("Couldn’t connect. Please try again."); return false; }
+  }
+
+  async function rest(on: boolean) {
+    setRestBusy(true);
+    try {
+      const res = await setRestDay(leagueId, snapshot.today.date, on);
+      if (!res.ok) return showError(res.error);
+      setStats((s) => ({ ...s, ...res.data }));
+      setToast({ text: on ? "Rest day set. Your streak is safe." : "Rest day removed.", tone: "good" });
+      void getMyStats(leagueId).then((r) => { if (r.ok) setStats(r.data); }).catch(() => {});
+    } catch { showError("Couldn’t connect. Please try again."); } finally { setRestBusy(false); }
+  }
+
   return <AvatarContext.Provider value={avatars}><div className="app" data-tab={tab}>
+    {(pull > 0 || refreshing) && <div className="pull-indicator" role="status" aria-label={refreshing ? "Refreshing" : undefined}
+      style={{ transform: `translateY(${refreshing ? 14 : Math.min(1, pull) * 14}px)`, opacity: refreshing ? 1 : Math.min(1, pull) }}>
+      <span className={refreshing ? "spin" : ""} style={refreshing ? undefined : { transform: `rotate(${pull * 300}deg)` }}><AppIcon name="rotate" size={18} /></span>
+    </div>}
+    <Celebrate burst={burst} />
+    <InboxSheet open={inboxOpen} activity={activity} onClose={closeInbox} />
     <div className="app-body">
       {tab === "tasks" && <TasksTab leagueId={leagueId} today={snapshot.today} week={week} feed={snapshot.feed} urls={snapshot.urls}
-        timeZone={props.timeZone} pendingId={pendingId} socialPending={socialPending} localDemo={props.localDemo} onToggle={toggle} onSocial={social} />}
+        timeZone={props.timeZone} pendingId={pendingId} socialPending={socialPending} localDemo={props.localDemo} onToggle={toggle} onSocial={social}
+        rest={{ today: !!stats.rest_today, left: stats.rest_left ?? 2 }} restBusy={restBusy} onRest={rest} onCaption={caption}
+        unread={activity?.unread ?? 0} onInbox={openInbox} />}
       {tab === "friends" && <FriendsTab leagueId={leagueId} leagueName={props.leagueName} me={me} friends={friends} week={week}
         today={snapshot.today.date} inviteUrl={props.inviteUrl} localDemo={props.localDemo} socialPending={socialPending} onSocial={social}
-        openChat={openChat} setOpenChat={setOpenChat} />}
+        openChat={openChat} setOpenChat={setOpenChat} unread={activity?.unread ?? 0} onInbox={openInbox} />}
       {tab === "league" && <LeagueTab leagueId={leagueId} leagueName={props.leagueName} timeZone={props.timeZone} createdBy={props.createdBy}
         me={me} week={week} feed={snapshot.feed} urls={snapshot.urls} today={snapshot.today.date} leagues={props.leagues} invite={props.invite}
         socialPending={socialPending} onSocial={social} onMessage={(id) => { setOpenChat(id); go("friends"); }}
-        onReact={react} pendingReact={pendingReact} initialView={props.initialLeagueView} />}
-      {tab === "stats" && <StatsTab stats={stats} week={week} onStats={setStats} onError={showError} />}
+        onReact={react} onEmoji={emoji} pendingReact={pendingReact} habits={snapshot.today.habits} initialView={props.initialLeagueView} />}
+      {tab === "stats" && <StatsTab leagueId={leagueId} today={snapshot.today.date} stats={stats} week={week} onStats={setStats} onError={showError} />}
       {tab === "profile" && <ProfileTab me={me} week={week} leagues={props.leagues} currentLeague={leagueId}
         hexagonPublic={hexagonPublic} onHexagonPublic={setHexagonPublic}
         onPicture={(picture) => { revision.current += 1; setAvatar(me.id, picture); }} onError={showError} />}

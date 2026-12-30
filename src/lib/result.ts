@@ -25,6 +25,13 @@ const MESSAGES: Record<string, string> = {
   invalid_habit_label: "Habit names can be at most 40 characters.",
   duplicate_habit: "Each habit must be different.",
   invalid_habit: "That habit isn't part of this league.",
+  host_cannot_leave: "Hosts can't leave. Hand the league to someone else first, or delete it.",
+  last_habit: "A league needs at least one habit. Add another before removing this one.",
+  invalid_caption: "Captions can be at most 80 characters.",
+  invalid_rest_day: "Rest days can be today or a day in the next two weeks.",
+  rest_days_used: "You've used both rest days for that week.",
+  invalid_emoji: "That reaction isn’t available.",
+  invalid_subscription: "This device couldn't be set up for reminders. Please try again.",
   // photo proof
   photo_missing_date:
     "This photo has no capture date (screenshots and saved images usually don't). Use a photo from your camera.",
@@ -65,5 +72,8 @@ const MESSAGES: Record<string, string> = {
 /** Map a Postgres error message (our stable codes) to user-facing text. */
 export function friendlyError(message: string | undefined): string {
   if (message && MESSAGES[message]) return MESSAGES[message];
+  // A database function the app expects hasn't been deployed yet.
+  if (message && /could not find the function|function .* does not exist/i.test(message))
+    return "This needs a server update that hasn't been applied yet. Please try again later.";
   return "Something went wrong. Please try again.";
 }

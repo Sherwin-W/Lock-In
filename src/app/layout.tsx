@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
 import "./app.css";
+import "./garden.css";
 import { THEME_BOOT } from "@/features/app/theme";
 import { getUser } from "@/lib/supabase/server";
 import { isLocalMode } from "@/lib/local/mode";

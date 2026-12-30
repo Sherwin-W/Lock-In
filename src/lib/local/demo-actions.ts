@@ -13,8 +13,9 @@ export async function startLocalDemo(form: FormData) {
   const { prepareDemo } = await import("./demo");
   const db = await getLocalDb();
   const demo = await prepareDemo(db);
+  await (await import("./garden")).prepareGardens(db, demo);
   const token = randomBytes(32).toString("hex");
   await db.query("insert into auth.local_sessions(token,user_id) values ($1,$2)", [token, demo[persona]]);
   (await cookies()).set(LOCAL_SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 604800 });
-  redirect(`/league/${demo.league}`);
+  redirect(`/league/${demo.league}${form.get("garden") === "open" ? "?garden=open" : ""}`);
 }

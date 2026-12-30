@@ -5,8 +5,12 @@ import { PILLAR_BY_ID, type PillarId } from "./pillars";
  * 0 egg -> 1 baby -> 2 kid (species features) -> 3 teen (accessory, brows)
  * -> 4 legend (shades, aura). Drawn from simple shapes; no image assets.
  */
-export function PillarCreature({ pillar, stage, size = 96, locked = false, title }: {
+export function PillarCreature({ pillar, stage, size = 96, locked = false, title, mood, bare = false }: {
   pillar: PillarId; stage: number; size?: number; locked?: boolean; title?: string;
+  /** Garden only: the expression. Left out, the creature wears its usual face. */
+  mood?: Mood;
+  /** Garden only: no halo behind the final form, and hidden from screen readers (its button is labelled). */
+  bare?: boolean;
 }) {
   const p = PILLAR_BY_ID[pillar];
   const s = Math.max(0, Math.min(4, stage));
@@ -17,13 +21,13 @@ export function PillarCreature({ pillar, stage, size = 96, locked = false, title
   const top = cy - r * 0.92;
   const sw = 2.6;
 
-  return <svg viewBox="0 0 120 120" width={size} height={size} role="img" aria-label={label}
+  return <svg viewBox="0 0 120 120" width={size} height={size} {...(bare ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
     style={locked ? { filter: "grayscale(1) brightness(1.35)", opacity: 0.45 } : undefined} className="creature">
-    {s === 4 && <g>
+    {s === 4 && !bare && <g>
       <circle cx={cx} cy={cy - 6} r="54" fill={p.color} opacity=".16" />
       <circle cx={cx} cy={cy - 6} r="46" fill="none" stroke={p.color} strokeWidth="2" strokeDasharray="3 7" opacity=".7" />
     </g>}
-    {s >= 3 && <g fill={p.color}>
+    {s >= 3 && !bare && <g fill={p.color}>
       <Sparkle x={16} y={30} k={s === 4 ? 1.2 : 0.8} /><Sparkle x={102} y={22} k={s === 4 ? 1 : 0.7} />
       {s === 4 && <Sparkle x={104} y={92} k={0.8} />}
     </g>}
@@ -37,7 +41,7 @@ export function PillarCreature({ pillar, stage, size = 96, locked = false, title
       <path d={`M${cx - r} ${cy}c0-${r * 0.62} ${r * 0.42}-${r * 0.92} ${r}-${r * 0.92}s${r} ${r * 0.3} ${r} ${r * 0.92}c0 ${r * 0.55}-${r * 0.36} ${r * 0.86}-${r} ${r * 0.86}s-${r}-${r * 0.31}-${r}-${r * 0.86}Z`} fill={p.color} />
       <ellipse cx={cx} cy={cy + r * 0.3} rx={r * 0.58} ry={r * 0.46} fill={p.light} stroke="none" />
       <Front id={pillar} s={s} cx={cx} cy={cy} r={r} color={p.color} light={p.light} ink={ink} />
-      <Face s={s} cx={cx} cy={cy - r * 0.18} r={r} ink={ink} />
+      <Face s={s} cx={cx} cy={cy - r * 0.18} r={r} ink={ink} mood={mood} />
     </g>}
   </svg>;
 }
@@ -55,8 +59,11 @@ function Egg({ p }: { p: { color: string; light: string; deep: string } }) {
   </g>;
 }
 
-function Face({ s, cx, cy, r, ink }: { s: number; cx: number; cy: number; r: number; ink: string }) {
+export type Mood = "calm" | "happy" | "surprised" | "sleepy" | "asleep" | "eating";
+
+function Face({ s, cx, cy, r, ink, mood }: { s: number; cx: number; cy: number; r: number; ink: string; mood?: Mood }) {
   const dx = r * 0.36;
+  if (mood && (s < 4 || mood === "asleep" || mood === "surprised" || mood === "sleepy")) return <MoodFace s={s} cx={cx} cy={cy} r={r} ink={ink} mood={mood} />;
   if (s === 4) return <g>
     {/* shades */}
     <path d={`M${cx - dx - 9} ${cy - 5}h${dx * 2 + 18}l-2 8c-1 4-5 5-9 5h-4c-3 0-4-2-5-5h-2c-1 3-2 5-5 5h-4c-4 0-8-1-9-5Z`} fill={ink} />
@@ -72,6 +79,38 @@ function Face({ s, cx, cy, r, ink }: { s: number; cx: number; cy: number; r: num
     <ellipse cx={cx - dx - 5} cy={cy + 7} rx="4.5" ry="2.4" fill="#ff9aa2" opacity=".55" stroke="none" />
     <ellipse cx={cx + dx + 5} cy={cy + 7} rx="4.5" ry="2.4" fill="#ff9aa2" opacity=".55" stroke="none" />
     <path d={`M${cx - 4} ${cy + 6}q4 4 8 0`} fill="none" />
+  </g>;
+}
+
+/** The same face, able to blink, sleep, smile and gasp. Legends push their shades up to do it. */
+function MoodFace({ s, cx, cy, r, ink, mood }: { s: number; cx: number; cy: number; r: number; ink: string; mood: Mood }) {
+  const dx = r * 0.36;
+  const eyes = [cx - dx, cx + dx];
+  const eye = s === 1 ? 4.6 : 4.2;
+  return <g>
+    {s === 4 && <g transform={`translate(0 ${-r * 0.42}) rotate(-4 ${cx} ${cy})`}>
+      <path d={`M${cx - dx - 9} ${cy - 5}h${dx * 2 + 18}l-2 8c-1 4-5 5-9 5h-4c-3 0-4-2-5-5h-2c-1 3-2 5-5 5h-4c-4 0-8-1-9-5Z`} fill={ink} />
+      <path d={`M${cx - dx - 4} ${cy - 2}l5 0`} stroke="#fff" strokeWidth="2" opacity=".8" />
+    </g>}
+    {s === 3 && mood !== "asleep" && (mood === "surprised" || mood === "happy"
+      ? <path d={`M${cx - dx - 5} ${cy - 10}q4-3 8-1M${cx + dx + 5} ${cy - 10}q-4-3-8-1`} fill="none" />
+      : <path d={`M${cx - dx - 6} ${cy - 9}l9 3M${cx + dx + 6} ${cy - 9}l-9 3`} fill="none" />)}
+    <g className="eyes">{eyes.map((x) => mood === "asleep"
+      ? <path key={x} d={`M${x - 4.5} ${cy}q4.5 4.5 9 0`} fill="none" />
+      : mood === "happy" || mood === "eating"
+        ? <path key={x} d={`M${x - 4.5} ${cy + 1.5}q4.5-6.5 9 0`} fill="none" />
+        : <g key={x} stroke="none">
+          <circle cx={x} cy={cy} r={mood === "surprised" ? eye + 1.3 : eye} fill={ink} />
+          <circle cx={x + 1.5} cy={cy - 1.6} r={mood === "surprised" ? 2.2 : 1.5} fill="#fff" />
+          {mood === "sleepy" && <path d={`M${x - 5} ${cy - 1.6}h10`} stroke={ink} strokeWidth="2.6" />}
+        </g>)}</g>
+    <ellipse cx={cx - dx - 5} cy={cy + 7} rx="4.5" ry="2.4" fill="#ff9aa2" opacity={mood === "happy" ? 0.85 : 0.55} stroke="none" />
+    <ellipse cx={cx + dx + 5} cy={cy + 7} rx="4.5" ry="2.4" fill="#ff9aa2" opacity={mood === "happy" ? 0.85 : 0.55} stroke="none" />
+    {mood === "surprised" ? <ellipse cx={cx} cy={cy + 9} rx="2.8" ry="3.6" fill={ink} stroke="none" />
+      : mood === "happy" ? <path d={`M${cx - 5} ${cy + 5.5}h10q-1 6.5-5 6.5t-5-6.5Z`} fill={ink} strokeWidth="1.6" />
+      : mood === "eating" ? <ellipse className="munch" cx={cx} cy={cy + 8} rx="4" ry="3.2" fill={ink} stroke="none" />
+      : mood === "asleep" ? <path d={`M${cx - 2.5} ${cy + 8}q2.5 2 5 0`} fill="none" />
+      : <path d={`M${cx - 4} ${cy + 6}q4 4 8 0`} fill="none" />}
   </g>;
 }
 

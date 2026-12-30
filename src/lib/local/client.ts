@@ -4,6 +4,7 @@ import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { cookies } from "next/headers";
 import { sniffImage } from "@/features/avatar/image-bytes";
 import { createDb } from "./database";
+import { installPillarBonus } from "./garden";
 import { isLocalMode, LOCAL_SESSION_COOKIE } from "./mode";
 
 const globals = globalThis as typeof globalThis & { localLeagueDb?: Promise<PGlite> };
@@ -23,6 +24,7 @@ export async function initializeLocalDb(dataDir?: string) {
       expires_at timestamptz not null default now() + interval '7 days'
     );
   `);
+  await installPillarBonus(db);
   return db;
 }
 
@@ -165,6 +167,10 @@ const procedures: Record<string, { args: string[]; rows?: boolean }> = {
   my_week_recap: { args: ["p_league_id"] },
   save_reminders: { args: ["p_endpoint", "p_p256dh", "p_auth", "p_time_zone", "p_remind_at", "p_last_call"] },
   my_reminders: { args: ["p_endpoint"] },
+  garden_state: { args: ["p_league_id"] },
+  visit_garden: { args: ["p_league_id"] },
+  care_for_pet: { args: ["p_league_id", "p_pet", "p_action", "p_action_id"] },
+  finish_garden_intro: { args: [] },
 
   league_social: { args: ["p_league_id"] },
   send_cheer: { args: ["p_league_id", "p_recipient_id"] },

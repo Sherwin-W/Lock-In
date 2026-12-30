@@ -6,22 +6,24 @@ import { InviteCard } from "@/features/league/InviteCard";
 import { AppShell } from "@/features/app/AppShell";
 import { TAB_IDS, type Friend, type MyStats, type TabId } from "@/features/app/types";
 import { withProofUrls } from "@/lib/league-snapshot";
+import type { Garden } from "@/features/garden/types";
 import { isLocalMode } from "@/lib/local/mode";
 import LeagueSkeleton from "@/components/LeagueSkeleton";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function LeagueContent({ id, name, timeZone, createdBy, userId, tab, leagueView }: {
-  id: string; name: string; timeZone: string; createdBy: string; userId: string; tab: TabId; leagueView?: "wins";
+async function LeagueContent({ id, name, timeZone, createdBy, userId, tab, leagueView, gardenOpen }: {
+  id: string; name: string; timeZone: string; createdBy: string; userId: string; tab: TabId; leagueView?: "wins"; gardenOpen: boolean;
 }) {
   const client = await createClient();
-  const [snap, stats, friends, leagues, profile] = await Promise.all([
+  const [snap, stats, friends, leagues, profile, garden] = await Promise.all([
     client.rpc("league_snapshot", { p_league_id: id }),
     client.rpc("my_stats", { p_league_id: id }),
     client.rpc("my_friends", {}),
     client.from("leagues").select("id, name").order("created_at", { ascending: false }),
     client.from("profiles").select("display_name").maybeSingle(),
+    client.rpc("garden_state", { p_league_id: id }),
   ]);
   if (snap.error || stats.error) throw new Error("Could not load your league. Please try again.");
   const snapshot = await withProofUrls(client, snap.data);
@@ -37,13 +39,14 @@ async function LeagueContent({ id, name, timeZone, createdBy, userId, tab, leagu
     initial={snapshot} initialStats={stats.data as MyStats} initialFriends={(friends.data ?? []) as Friend[]}
     leagues={(leagues.data ?? []).map((l) => ({ id: l.id as string, name: l.name as string }))}
     invite={isOwner ? <InviteCard leagueId={id} origin={origin} initialToken={token} /> : null}
-    inviteUrl={token ? `${origin}/invite/${token}` : null} localDemo={isLocalMode()} initialTab={tab} initialLeagueView={leagueView} />;
+    inviteUrl={token ? `${origin}/invite/${token}` : null} localDemo={isLocalMode()} initialTab={tab} initialLeagueView={leagueView}
+    initialGarden={garden.error ? null : garden.data as Garden} gardenOpen={gardenOpen} />;
 }
 
 export default async function LeaguePage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; garden?: string }>;
 }) {
-  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
+  const [{ id }, { tab, garden }] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const client = await createClient();
   const { data: auth } = await client.auth.getUser();
@@ -54,6 +57,6 @@ export default async function LeaguePage({ params, searchParams }: {
   const initialTab = tab === "wins" ? "league" : (TAB_IDS as readonly string[]).includes(tab ?? "") ? tab as TabId : "tasks";
   return <Suspense fallback={<LeagueSkeleton />}>
     <LeagueContent id={id} name={league.name ?? "Your league"} timeZone={league.time_zone ?? "UTC"}
-      createdBy={league.created_by} userId={auth.user.id} tab={initialTab} leagueView={tab === "wins" ? "wins" : undefined} />
+      createdBy={league.created_by} userId={auth.user.id} tab={initialTab} leagueView={tab === "wins" ? "wins" : undefined} gardenOpen={garden === "open"} />
   </Suspense>;
 }

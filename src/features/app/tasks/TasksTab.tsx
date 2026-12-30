@@ -18,12 +18,13 @@ import { WeekRecapCard } from "./WeekRecap";
 type View = "daily" | "weekly";
 
 export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingId, socialPending, localDemo, onToggle, onSocial,
-  rest, restBusy, onRest, onCaption, unread, onInbox }: {
+  rest, restBusy, onRest, onCaption, unread, onInbox, garden }: {
   leagueId: string; today: TodayState; week: WeekState; feed: FeedItem[]; urls: Record<string, string>; timeZone: string;
   pendingId: string | null; socialPending: boolean; localDemo: boolean;
   onToggle: (habitId: string, date: string, file?: File) => Promise<void>; onSocial: SocialAction;
   rest: { today: boolean; left: number }; restBusy: boolean; onRest: (rest: boolean) => void;
   onCaption: (checkinId: string, caption: string) => Promise<boolean>; unread: number; onInbox: () => void;
+  garden: React.ReactNode;
 }) {
   const [view, setView] = useState<View>("daily");
   const [open, setOpen] = useState<{ habit: DayHabit; date: string } | null>(null);
@@ -67,6 +68,7 @@ export function TasksTab({ leagueId, today, week, feed, urls, timeZone, pendingI
       <div className="head-side"><InboxButton unread={unread} onOpen={onInbox} />
         <div className="head-rank"><RankCrest level={rank.index} size={38} /><span><strong>{rank.lp}</strong> LP</span></div></div>
     </header>
+    {garden}
     <FirstRunTour />
 
     <Segmented label="Task type" value={view} onChange={setView}

@@ -130,16 +130,17 @@ test("Alex and Sam: upload, see each other everywhere, replace, switch, remove",
 
     // Alex, looking for Sam.
     await tab(alex, "Friends");
-    await pictureOf(alex, '.chat-row:has-text("Sam")', BLUE);
+    await pictureOf(alex, '.chat-row:has([aria-label="Sam\'s profile"])', BLUE);
     await alex.getByRole("button", { name: "Search friends" }).click();
     await alex.getByRole("textbox", { name: "Search friends" }).fill("sa");
-    await pictureOf(alex, '.chat-row:has-text("Sam")', BLUE);
+    await pictureOf(alex, '.chat-row:has([aria-label="Sam\'s profile"])', BLUE);
     await alex.getByRole("button", { name: "Sam's profile" }).click();
     await pictureOf(alex, ".friend-profile", BLUE);
     await alex.getByRole("button", { name: "View hexagon" }).click();
     await pictureOf(alex, ".sheet", BLUE);
     await alex.keyboard.press("Escape");
-    await alex.locator(".chat-main").filter({ hasText: "Sam" }).click();
+    // The league chat's preview can mention Sam too; pick his own row.
+    await alex.locator('.chat-row:has([aria-label="Sam\'s profile"]) .chat-main').click();
     await pictureOf(alex, ".chat-head", BLUE);
     await alex.getByRole("button", { name: "Back" }).click();
 

@@ -8,7 +8,7 @@ import type { SocialAction } from "@/features/progression/PlanCard";
 import type { WeekState } from "@/features/progression/types";
 import { AppIcon, Segmented, Sheet, shortDate, useDeviceState } from "../ui";
 import type { Friend } from "../types";
-import { ChatThread, useChat, type ChatMessage } from "./ChatThread";
+import type { ChatSummary, ChatTarget } from "@/features/messages/types";
 import { MemberHexagonSheet } from "../stats/MemberHexagon";
 
 type View = "chats" | "add";
@@ -21,10 +21,10 @@ const SAMPLE_PEOPLE = [
   { id: "sample-kai", name: "Kai", note: "Sample · learning guitar" },
 ];
 
-export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inviteUrl, localDemo, socialPending, onSocial, openChat, setOpenChat, unread, onInbox }: {
+export function FriendsTab({ leagueId, me, friends, week, today, inviteUrl, localDemo, socialPending, onSocial, chats, onOpenChat, unread, onInbox }: {
   leagueId: string; leagueName: string; me: { id: string; name: string }; friends: Friend[]; week: WeekState; today: string;
   inviteUrl: string | null; localDemo: boolean; socialPending: boolean; onSocial: SocialAction;
-  openChat: string | null; setOpenChat: (id: string | null) => void; unread: number; onInbox: () => void;
+  chats: ChatSummary[]; onOpenChat: (t: ChatTarget) => void; unread: number; onInbox: () => void;
 }) {
   const [view, setView] = useState<View>("chats");
   const [query, setQuery] = useState("");
@@ -36,7 +36,14 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
   const shown = friends.filter((f) => f.display_name.toLowerCase().includes(query.toLowerCase()));
   const suggestions = localDemo ? SAMPLE_PEOPLE.filter((p) => !added.includes(p.id)) : [];
   const inLeague = new Set(week.members.map((m) => m.user_id));
-  const chatFriend = friends.find((f) => f.user_id === openChat);
+  const dmWith = new Map(chats.filter((c) => c.kind === "dm" && c.other_id).map((c) => [c.other_id!, c]));
+  const leagueChats = chats.filter((c) => c.kind === "league" && c.title.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => Number(b.league_id === leagueId) - Number(a.league_id === leagueId));
+  const lastAt = (c?: ChatSummary) => c?.last?.created_at ?? "";
+  const people = [...shown].sort((a, b) => lastAt(dmWith.get(b.user_id)).localeCompare(lastAt(dmWith.get(a.user_id))));
+  // DMs with people you no longer share a league with stay readable.
+  const former = chats.filter((c) => c.kind === "dm" && c.other_id && !friends.some((f) => f.user_id === c.other_id)
+    && c.title.toLowerCase().includes(query.toLowerCase()));
 
   function cheerButton(f: Friend) {
     if (!inLeague.has(f.user_id)) return null;
@@ -68,12 +75,14 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
     {view === "chats" ? <>
       {searching && <input className="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search friends" aria-label="Search friends" />}
       <ul className="chat-list">
-        <ChatRow meId={me.id} threadId={`league-${leagueId}`} name={leagueName} seed={leagueId} status="League group chat" group
-          onOpen={() => setOpenChat(`league-${leagueId}`)} />
-        {shown.map((f) => <ChatRow key={f.user_id} meId={me.id} threadId={f.user_id} name={f.display_name} seed={f.user_id}
+        {leagueChats.map((c) => <ChatRow key={c.league_id} summary={c} name={c.title} seed={c.league_id!} status="League group chat" group
+          onOpen={() => onOpenChat({ kind: "league", leagueId: c.league_id! })} />)}
+        {people.map((f) => <ChatRow key={f.user_id} summary={dmWith.get(f.user_id)} name={f.display_name} seed={f.user_id}
           ring={f.last_checkin === today ? "var(--good)" : undefined}
           status={f.last_checkin === today ? "Checked in today" : f.last_checkin ? `Last win ${shortDate(f.last_checkin)}` : "No wins yet"}
-          streak={f.checkins_7d} onOpen={() => setOpenChat(f.user_id)} onLongPress={() => setProfile(f)} />)}
+          streak={f.checkins_7d} onOpen={() => onOpenChat({ kind: "dm", userId: f.user_id })} onLongPress={() => setProfile(f)} />)}
+        {former.map((c) => <ChatRow key={c.conversation_id} summary={c} name={c.title} seed={c.other_id!} status="No shared league"
+          onOpen={() => onOpenChat({ kind: "dm", userId: c.other_id! })} />)}
       </ul>
       {!friends.length && <div className="empty"><AppIcon name="users" size={28} /><p>Friends show up here once they join one of your leagues.</p>
         <button type="button" className="btn-solid" onClick={() => setView("add")}>Find friends</button></div>}
@@ -103,13 +112,6 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
       </>}
     </>}
 
-    {openChat === `league-${leagueId}` && <ChatThread meId={me.id} meName={me.name} threadId={`league-${leagueId}`} title={leagueName}
-      subtitle={`${week.members.length} members`} seed={leagueId} onClose={() => setOpenChat(null)} />}
-    {chatFriend && <ChatThread meId={me.id} meName={me.name} threadId={chatFriend.user_id} title={chatFriend.display_name}
-      subtitle={chatFriend.leagues.join(" · ")} seed={chatFriend.user_id} onClose={() => setOpenChat(null)}
-      extra={chatFriend.last_checkin === today ? [{ id: "today", from: "system", text: `${chatFriend.display_name} checked in today`, at: 0, kind: "system", who: { id: chatFriend.user_id, name: chatFriend.display_name } } satisfies ChatMessage] : []}
-      action={cheerButton(chatFriend)} />}
-
     <Sheet open={!!profile} onClose={() => setProfile(null)} title={profile?.display_name ?? ""}>
       {profile && <div className="friend-profile">
         <Avatar name={profile.display_name} seed={profile.user_id} size={84} />
@@ -121,7 +123,7 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
         <div className="flex flex-wrap gap-2 justify-center">
           {inLeague.has(profile.user_id) && <button type="button" className="pill-btn" onClick={() => { setHexFor(profile); setProfile(null); }}><AppIcon name="stats" size={16} />View hexagon</button>}
           {cheerButton(profile)}
-          <button type="button" className="pill-btn accent" onClick={() => { setOpenChat(profile.user_id); setProfile(null); }}><AppIcon name="friends" size={16} />Chat</button></div>
+          <button type="button" className="pill-btn accent" onClick={() => { onOpenChat({ kind: "dm", userId: profile.user_id }); setProfile(null); }}><AppIcon name="friends" size={16} />Chat</button></div>
       </div>}
     </Sheet>
     <MemberHexagonSheet leagueId={leagueId} member={hexFor} onClose={() => setHexFor(null)} />
@@ -129,20 +131,23 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
 }
 const NONE: string[] = [];
 
-function ChatRow({ meId, threadId, name, seed, status, ring, streak, group, onOpen, onLongPress }: {
-  meId: string; threadId: string; name: string; seed: string; status: string; ring?: string; streak?: number; group?: boolean;
+function ChatRow({ summary, name, seed, status, ring, streak, group, onOpen, onLongPress }: {
+  summary?: ChatSummary; name: string; seed: string; status: string; ring?: string; streak?: number; group?: boolean;
   onOpen: () => void; onLongPress?: () => void;
 }) {
-  const [messages] = useChat(meId, threadId);
-  const last = messages[messages.length - 1];
-  return <li className="chat-row">
+  const last = summary?.last;
+  const unread = summary?.unread ?? 0;
+  const preview = !last ? status : last.hidden ? "Message from someone you blocked" : last.deleted ? "Message deleted"
+    : `${last.mine ? "You: " : group ? `${last.sender_name}: ` : ""}${last.body}`;
+  return <li className={`chat-row ${unread ? "unread" : ""}`}>
     <button type="button" className="chat-avatar" onClick={onLongPress ?? onOpen} aria-label={onLongPress ? `${name}'s profile` : `Open ${name}`}>
       {group ? <span className="group-badge"><AppIcon name="league" size={22} /></span> : <Avatar name={name} seed={seed} size={48} ring={ring} />}
     </button>
-    <button type="button" className="chat-main" onClick={onOpen}>
+    <button type="button" className="chat-main" onClick={onOpen} aria-label={`${name}${unread ? `, ${unread} unread` : ""}: ${preview}`}>
       <strong className="truncate">{name}</strong>
-      <small className="truncate">{last ? `${last.from === meId ? "You: " : ""}${last.text}` : status}</small>
+      <small className="truncate">{preview}</small>
     </button>
-    {streak ? <span className="streak" title="Wins in the last 7 days"><AppIcon name="flame" size={14} filled />{streak}</span> : null}
+    {unread ? <span className="chat-unread" aria-hidden>{unread > 99 ? "99+" : unread}</span>
+      : streak ? <span className="streak" title="Wins in the last 7 days"><AppIcon name="flame" size={14} filled />{streak}</span> : null}
   </li>;
 }

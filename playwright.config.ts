@@ -15,7 +15,7 @@ export default defineConfig({
   use: { channel: "chromium", trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [
     { name: "auth", testMatch: /auth\.spec\.ts/, fullyParallel: true, timeout: 45_000, use: { baseURL: `http://localhost:${APP_PORT}` } },
-    { name: "app", testMatch: /(design|tabs)\.spec\.ts/, fullyParallel: false, use: { baseURL: "http://localhost:3000" } },
+    { name: "app", testMatch: /(design|tabs|avatars)\.spec\.ts/, fullyParallel: false, use: { baseURL: "http://localhost:3000" } },
   ],
   webServer: { command: "npm run dev:local", url: "http://localhost:3000/login", reuseExistingServer: !process.env.CI, timeout: 60_000 },
 });

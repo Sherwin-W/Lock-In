@@ -4,19 +4,21 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { RankCrest } from "@/components/RankCrest";
 import { signOut } from "@/features/auth/actions";
+import { ProfilePhoto } from "@/features/avatar/ProfilePhoto";
+import type { AvatarRef } from "@/features/avatar/store";
 import { DisplayNameForm } from "@/features/league/DisplayNameForm";
 import { rankProgress } from "@/features/progression/ranks";
 import type { WeekState } from "@/features/progression/types";
 import { setHexagonPublic } from "../actions";
 import { THEMES, THEME_KEY, type ThemeId } from "../theme";
-import { AppIcon, Avatar, Sheet, useDeviceState, type IconName } from "../ui";
+import { AppIcon, Sheet, useDeviceState, type IconName } from "../ui";
 import type { LeagueSummary } from "../types";
 
 type SheetId = "name" | "theme" | "leagues" | "signout";
 
-export function ProfileTab({ me, week, leagues, currentLeague, hexagonPublic, onHexagonPublic, onError }: {
+export function ProfileTab({ me, week, leagues, currentLeague, hexagonPublic, onHexagonPublic, onPicture, onError }: {
   me: { id: string; name: string }; week: WeekState; leagues: LeagueSummary[]; currentLeague: string;
-  hexagonPublic: boolean; onHexagonPublic: (v: boolean) => void; onError: (msg: string) => void;
+  hexagonPublic: boolean; onHexagonPublic: (v: boolean) => void; onPicture: (picture: AvatarRef | null) => void; onError: (msg: string) => void;
 }) {
   const [sheet, setSheet] = useState<SheetId | null>(null);
   const [saving, setSaving] = useState(false);
@@ -42,7 +44,7 @@ export function ProfileTab({ me, week, leagues, currentLeague, hexagonPublic, on
 
   return <div className="tab-page">
     <header className="me-card">
-      <Avatar name={me.name} seed={me.id} size={84} ring="var(--accent)" />
+      <ProfilePhoto me={me} onChange={onPicture} />
       <h1 className="tab-title">{me.name}</h1>
       <p className="tab-sub"><RankCrest level={rank.index} size={22} /> {rank.rank.name} · {rank.lp} LP this week · {leagues.length} {leagues.length === 1 ? "league" : "leagues"}</p>
     </header>

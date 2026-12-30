@@ -4,13 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RankCrest } from "@/components/RankCrest";
+import { Avatar } from "@/features/avatar/Avatar";
 import { sendCheer } from "@/features/progression/social-actions";
 import type { SocialAction } from "@/features/progression/PlanCard";
 import { LP_PER_CHECKIN, RANKS, rankProgress } from "@/features/progression/ranks";
 import type { WeekState } from "@/features/progression/types";
 import type { FeedItem } from "@/features/review/types";
 import { formatWeekRange } from "@/features/leaderboard/format";
-import { AppIcon, Avatar, Segmented, Sheet, useNow } from "../ui";
+import { AppIcon, Segmented, Sheet, useNow } from "../ui";
 import { ChatThread, type ChatMessage } from "../friends/ChatThread";
 import { deleteLeague, transferLeague } from "../actions";
 import { MemberHexagonSheet } from "../stats/MemberHexagon";
@@ -46,6 +47,7 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
   const activity: ChatMessage[] = feed.slice(0, 30).map((f) => ({
     id: `act-${f.checkin_id}`, from: "system", kind: "system", at: Date.parse(f.created_at),
     text: `${f.is_me ? "You" : f.display_name} checked in: ${f.habit_label}`,
+    who: { id: f.user_id, name: f.display_name },
   }));
 
   return <div className="tab-page">
@@ -78,7 +80,7 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
         const r = rankProgress(m.points, week.habit_count);
         return <li key={m.user_id}><button type="button" className={`member ${m.is_me ? "me" : ""}`} onClick={() => setMember(m)}>
           <span className="member-pos">{i + 1}</span>
-          <RankCrest level={r.index} size={34} />
+          <Avatar name={m.display_name} seed={m.user_id} size={42} badge={<RankCrest level={r.index} size={22} />} />
           <span className="min-w-0 flex-1 text-left">
             <strong className="truncate block">{m.display_name}{m.is_me && <span className="you"> you</span>}</strong>
             <small>{m.user_id === createdBy ? "Leader" : "Member"} · {m.today_points}/{week.habit_count} today</small>
@@ -94,7 +96,7 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
         <span className="min-w-0 flex-1 text-left"><strong>{leagueName} chat</strong><small>{activity.length} recent check-ins · open the group chat</small></span>
         <AppIcon name="chevron" size={18} />
       </button>
-      <ul className="activity">{activity.slice(0, 6).map((a) => <li key={a.id}><AppIcon name="check" size={14} />{a.text}</li>)}</ul>
+      <ul className="activity">{activity.slice(0, 6).map((a) => <li key={a.id}>{a.who && <Avatar name={a.who.name} seed={a.who.id} size={24} />}{a.text}</li>)}</ul>
     </section>}
 
     {view === "ranks" && <section className="panel">
@@ -140,7 +142,7 @@ function MemberSheet({ member, week, leader, pending, onCheer, onMessage, onHexa
   const r = rankProgress(member.points, week.habit_count);
   const sent = week.social?.sent.includes(member.user_id);
   return <div className="friend-profile">
-    <RankCrest level={r.index} size={90} />
+    <Avatar name={member.display_name} seed={member.user_id} size={90} badge={<RankCrest level={r.index} size={40} />} />
     <p className="small muted-2">{r.rank.name}{leader ? " · Leader" : ""}</p>
     <div className="tile-grid three">
       <div className="tile"><span className="tile-label">LP</span><strong className="tile-value">{r.lp}</strong></div>
@@ -228,7 +230,8 @@ function ManageLeague({ leagueId, leagueName, members, onDone }: {
         {!confirmTransfer
           ? <button type="button" className="btn-solid mt-3 w-full" onClick={() => setConfirmTransfer(true)}><AppIcon name="crown" size={16} />Transfer to {target?.display_name}</button>
           : <div className="confirm-box">
-            <p className="small"><strong>{target?.display_name}</strong> becomes the host. Only they can invite people, manage or delete the league after this.</p>
+            {target && <Avatar name={target.display_name} seed={target.user_id} size={40} />}
+            <p className="small mt-2"><strong>{target?.display_name}</strong> becomes the host. Only they can invite people, manage or delete the league after this.</p>
             <div className="flex gap-2 mt-2">
               <button type="button" className="btn-solid flex-1" disabled={!!busy} onClick={transfer}>{busy === "transfer" ? "Transferring…" : "Yes, transfer"}</button>
               <button type="button" className="btn-ghost flex-1" disabled={!!busy} onClick={() => setConfirmTransfer(false)}>Cancel</button>

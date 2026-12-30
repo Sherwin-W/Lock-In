@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Avatar, colorFor } from "@/features/avatar/Avatar";
 import type { FeedItem, Reactions } from "@/features/review/types";
-import { AppIcon, Avatar, colorFor, Overlay, Sheet, shortDate } from "../ui";
+import { AppIcon, Overlay, Sheet, shortDate } from "../ui";
 
 export type ReactFn = (checkinId: string, vote: 1 | -1 | 0) => Promise<void>;
 
@@ -65,7 +66,7 @@ export function WinsWall({ items, urls, today, onReact, pendingReact }: {
         style={url ? undefined : { background: colorFor(item.user_id) }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- authorized short-lived URL */}
         {url ? <img src={url} alt="" loading="lazy" /> : <span className="win-text">{item.habit_label}</span>}
-        <span className="win-cap">{item.is_me ? "You" : item.display_name}</span>
+        <span className="win-cap"><Avatar name={item.display_name} seed={item.user_id} size={18} /><span className="truncate">{item.is_me ? "You" : item.display_name}</span></span>
         {(r.up > 0 || r.down > 0) && <span className="win-thumbs" aria-hidden>👍{r.up} 👎{r.down}</span>}
       </button></li>;
     })}</ul> : <div className="empty"><AppIcon name="camera" size={28} /><p>No wins yet. Check in from Tasks and your photo shows up here.</p></div>}

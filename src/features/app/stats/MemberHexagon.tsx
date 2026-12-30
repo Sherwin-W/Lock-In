@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Avatar } from "@/features/avatar/Avatar";
 import { getMemberStats } from "../actions";
 import { AppIcon, Sheet } from "../ui";
 import type { MyStats } from "../types";
@@ -28,6 +29,7 @@ export function MemberHexagonSheet({ leagueId, member, onClose }: {
   const name = member.display_name;
   return <>
     <Sheet open onClose={onClose} title={`${name}'s hexagon`} tall>
+      <div className="flex justify-center mb-2"><Avatar name={name} seed={member.user_id} size={64} /></div>
       {!current && <p className="small muted-2" role="status">Loading…</p>}
       {current?.error === "stats_private" && <div className="empty"><AppIcon name="lock" size={28} /><p>{name} keeps their hexagon private.</p></div>}
       {current?.error && current.error !== "stats_private" && <p role="alert" className="form-error">{current.error}</p>}

@@ -399,3 +399,12 @@ test("a forged callback goes to sign-in without leaving the site", async ({ page
   await page.goto("/auth/callback?code=made-up&next=//evil.example");
   await expect(page).toHaveURL(new RegExp(`^http://localhost:${APP_PORT}/login`));
 });
+
+test("the picture endpoint tells signed-out callers so, instead of sending a login page", async ({ request }) => {
+  for (const method of ["POST", "DELETE"]) {
+    const response = await request.fetch("/api/avatar", { method, data: Buffer.from("x"), headers: { "content-type": "image/webp" }, maxRedirects: 0 });
+    expect(response.status(), method).toBe(401);
+    expect((await response.json()).ok).toBe(false);
+  }
+  expect((await request.get("/api/local/avatar?path=x")).status()).toBe(404); // demo only
+});

@@ -2,6 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { cookies } from "next/headers";
+import { sniffImage } from "@/features/avatar/image-bytes";
 import { createDb } from "./database";
 import { isLocalMode, LOCAL_SESSION_COOKIE } from "./mode";
 
@@ -54,6 +55,11 @@ async function result<T>(work: () => Promise<T>): Promise<Result<T>> {
 // These tables expose only text/UUID/timestamp columns to the UI.
 type LocalRow = Record<string, string | null>;
 const TABLES = new Set(["leagues", "profiles", "league_invites"]);
+/** Local stand-ins for each bucket's limits and allowed types (see the migrations). */
+const BUCKETS: Record<string, { url: string; maxBytes: number; types: Record<string, string> }> = {
+  proofs: { url: "/api/local/proof", maxBytes: 3 * 1024 * 1024, types: { jpg: "image/jpeg" } },
+  avatars: { url: "/api/local/avatar", maxBytes: 512 * 1024, types: { jpg: "image/jpeg", webp: "image/webp" } },
+};
 type Run = <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
 
 function identifier(value: string) {
@@ -141,6 +147,8 @@ const procedures: Record<string, { args: string[]; rows?: boolean }> = {
   transfer_league: { args: ["p_league_id", "p_new_owner"] },
   delete_league: { args: ["p_league_id", "p_confirm"] },
   forget_deleted_paths: { args: ["p_paths"] },
+  set_avatar: { args: ["p_path"] },
+  visible_avatars: { args: [] },
   react_to_proof: { args: ["p_checkin_id", "p_vote"] },
 
   league_social: { args: ["p_league_id"] },
@@ -249,14 +257,16 @@ export async function localClient(db: PGlite, store: CookieStore) {
     // URLs are session-protected on every read rather than bearer-token signed.
     storage: {
       from(bucket: string) {
-        if (bucket !== "proofs") throw new Error("Unsupported local bucket");
+        const rules = BUCKETS[bucket];
+        if (!rules) throw new Error("Unsupported local bucket");
+        const typeOf = (path: string) => rules.types[path.split(".").pop() ?? ""];
         return {
           async upload(path: string, file: Blob, options: { contentType: string; upsert: boolean }) {
             return result(async () => {
-              if (options.upsert || options.contentType !== "image/jpeg" || file.type !== "image/jpeg"
-                  || !file.size || file.size > 3 * 1024 * 1024) throw new Error("invalid_photo");
+              if (options.upsert || options.contentType !== typeOf(path) || file.type !== options.contentType
+                  || !file.size || file.size > rules.maxBytes) throw new Error("invalid_photo");
               const bytes = new Uint8Array(await file.arrayBuffer());
-              if (bytes[0] !== 255 || bytes[1] !== 216) throw new Error("invalid_photo");
+              if (`image/${sniffImage(bytes)}` !== file.type) throw new Error("invalid_photo");
               await run(tx => tx.query("insert into storage.objects(bucket_id,name,local_bytes) values ($1,$2,$3)", [bucket,path,bytes]));
               return { path };
             });
@@ -270,7 +280,7 @@ export async function localClient(db: PGlite, store: CookieStore) {
             void expiresIn;
             return result(() => run(async tx => (await tx.query<{ name: string }>(
               "select name from storage.objects where bucket_id=$1 and name=any($2::text[])", [bucket,paths],
-            )).rows.map(row => ({ path: row.name, signedUrl: "/api/local/proof?path=" + encodeURIComponent(row.name) }))));
+            )).rows.map(row => ({ path: row.name, signedUrl: `${rules.url}?path=` + encodeURIComponent(row.name) }))));
           },
           async download(path: string) {
             return result(() => run(async tx => {
@@ -278,7 +288,7 @@ export async function localClient(db: PGlite, store: CookieStore) {
                 "select local_bytes from storage.objects where bucket_id=$1 and name=$2", [bucket,path],
               )).rows[0];
               if (!row?.local_bytes) throw new Error("not_found");
-              return new Blob([new Uint8Array(row.local_bytes)], { type: "image/jpeg" });
+              return new Blob([new Uint8Array(row.local_bytes)], { type: typeOf(path) });
             }));
           },
         };

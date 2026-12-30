@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { Avatar } from "@/features/avatar/Avatar";
 import { sendCheer } from "@/features/progression/social-actions";
 import type { SocialAction } from "@/features/progression/PlanCard";
 import type { WeekState } from "@/features/progression/types";
-import { AppIcon, Avatar, Segmented, Sheet, shortDate, useDeviceState } from "../ui";
+import { AppIcon, Segmented, Sheet, shortDate, useDeviceState } from "../ui";
 import type { Friend } from "../types";
 import { ChatThread, useChat, type ChatMessage } from "./ChatThread";
 import { MemberHexagonSheet } from "../stats/MemberHexagon";
@@ -104,7 +105,7 @@ export function FriendsTab({ leagueId, leagueName, me, friends, week, today, inv
       subtitle={`${week.members.length} members`} seed={leagueId} onClose={() => setOpenChat(null)} />}
     {chatFriend && <ChatThread meId={me.id} meName={me.name} threadId={chatFriend.user_id} title={chatFriend.display_name}
       subtitle={chatFriend.leagues.join(" · ")} seed={chatFriend.user_id} onClose={() => setOpenChat(null)}
-      extra={chatFriend.last_checkin === today ? [{ id: "today", from: "system", text: `${chatFriend.display_name} checked in today`, at: 0, kind: "system" } satisfies ChatMessage] : []}
+      extra={chatFriend.last_checkin === today ? [{ id: "today", from: "system", text: `${chatFriend.display_name} checked in today`, at: 0, kind: "system", who: { id: chatFriend.user_id, name: chatFriend.display_name } } satisfies ChatMessage] : []}
       action={cheerButton(chatFriend)} />}
 
     <Sheet open={!!profile} onClose={() => setProfile(null)} title={profile?.display_name ?? ""}>

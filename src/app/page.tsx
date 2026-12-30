@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CreateLeagueForm } from "@/features/league/CreateLeagueForm";
+import { StandaloneProfilePhoto } from "@/features/avatar/ProfilePhoto";
+import { loadAvatars } from "@/lib/avatars";
 import { DisplayNameForm } from "@/features/league/DisplayNameForm";
 import { signOut } from "@/features/auth/actions";
 import { RankCrest } from "@/components/RankCrest";
@@ -12,10 +14,12 @@ import type { WeekState } from "@/features/progression/types";
 export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const client = await createClient();
-  if (!(await client.auth.getUser()).data.user) redirect("/login");
-  const [{ data: leagues }, { data: profile }] = await Promise.all([
+  const { user } = (await client.auth.getUser()).data;
+  if (!user) redirect("/login");
+  const [{ data: leagues }, { data: profile }, avatars] = await Promise.all([
     client.from("leagues").select("id, name, time_zone").order("created_at", { ascending: false }),
     client.from("profiles").select("display_name").maybeSingle(),
+    loadAvatars(client),
   ]);
   const cards = await Promise.all((leagues ?? []).map(async (league) => {
     const { data } = await client.rpc("league_week", { p_league_id: league.id });
@@ -45,7 +49,7 @@ export default async function HomePage() {
           <p className="small muted mb-5">Choose things you actually want to do. Start small; invite a friend after.</p>
           <CreateLeagueForm />
         </details>
-        <section className="card profile-card"><p className="eyebrow mb-4">How your friends see you</p><DisplayNameForm current={profile?.display_name ?? ""} />
+        <section className="card profile-card"><p className="eyebrow mb-4">How your friends see you</p><div className="mb-4 flex justify-center"><StandaloneProfilePhoto me={{ id: user.id, name }} avatars={avatars} /></div><DisplayNameForm current={profile?.display_name ?? ""} />
           <form action={signOut} className="mt-5 border-t border-[var(--line)] pt-3"><button type="submit" className="text-button text-sm">Sign out</button></form></section>
       </aside>
     </div>

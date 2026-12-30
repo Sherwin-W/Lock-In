@@ -95,6 +95,13 @@ A league opens as a phone-style app with five tabs (`?tab=` keeps your place on 
 
 **Hexagon privacy.** League members can open each other's hexagon from the member sheet (or a friend's profile). Turn off Profile → Privacy to keep yours to yourself; others then see a lock.
 
+**Profile pictures.** Tap your picture in **Profile** (or on the home page) to take, choose, view or remove one. `src/features/avatar/` holds everything: `Avatar` (used wherever a person appears; pass a user id as `seed`), the editor, and `image-bytes.ts`, which checks files by content.
+- The phone crops to at most 512px and re-encodes as WebP (JPEG in Safari), which drops EXIF and GPS. `/api/avatar` checks the file again and strips any metadata left.
+- `profiles.avatar_path` stores a path, never a URL. Every upload gets a new path, so an old picture can't linger in a cache. Order: upload, `set_avatar(path)`, delete the old file; a failure at any step leaves the current picture in place.
+- `visible_avatars()` returns the caller's own picture and those of people who share a league with them; storage policies enforce the same rule on the files. Pages get signed URLs that last an hour.
+- If pictures can't be loaded (say, `20261229000200_profile_pictures.sql` isn't applied yet), everyone shows as their initial and the rest of the app works.
+- Deleting an account from the Supabase dashboard leaves its files in the bucket; delete the `avatars/<user_id>` folder too.
+
 **Device-only for now.** 1:1 chats, group chat messages and Quick Add "added" state live in the browser's localStorage and are labelled as such. Nothing is sent to anyone until a messaging backend exists.
 
 ## Architecture
@@ -137,6 +144,8 @@ Tables (all RLS-enabled; `anon` has no access):
 | `challenge_votes` | PK `(challenge_id, voter_id)`, `legit` | none, which keeps votes blind |
 
 Storage: private bucket `proofs` (JPEG, ≤3 MB), paths `<league_id>/<user_id>/<random>.jpg`. League members can read; you can upload only into your own folder of a league you're in; you can delete only your own files that no check-in references (so evidence under review can't be removed).
+
+Storage: private bucket `avatars` (WebP or JPEG, ≤512 KB), paths `<user_id>/<random>.webp|jpg`, kept apart from `proofs`. See **Profile pictures** below.
 
 `checkins` has composite FKs, so a row can only exist for a member and a habit of that same league. Member-facing snapshots, standings and the proof feed expose the league’s names, totals and shared photo evidence; direct personal table access stays restricted.
 
@@ -233,7 +242,7 @@ Hosted Supabase settings (Authentication):
 `npm run test:e2e` (once: `npx playwright install chromium`) runs two Playwright projects:
 
 - **auth** (`tests/e2e/auth.spec.ts`): sign-in, sessions, email links and update notices. It builds the app twice in temp folders against an in-memory Supabase stand-in (`tests/e2e/supabase-stub.mjs`), so it never touches the real project.
-- **app** (`tests/e2e/tabs.spec.ts`, `design.spec.ts`): a two-friend journey through every tab (thumbs, viewing and hiding hexagons, sign-out from Profile, handing over and deleting a league), accessibility (axe) and overflow at 320/390/768/1440px, keyboard and reduced motion, login/dashboard accessibility and the Monday preview. It starts local mode on port 3000 when the port is free and uses temporary accounts in the local database.
+- **app** (`tests/e2e/tabs.spec.ts`, `design.spec.ts`, `avatars.spec.ts`): a two-friend journey through every tab (thumbs, viewing and hiding hexagons, sign-out from Profile, handing over and deleting a league), accessibility (axe) and overflow at 320/390/768/1440px, keyboard and reduced motion, login/dashboard accessibility and the Monday preview. `avatars.spec.ts` covers profile pictures: Alex and Sam seeing each other's everywhere, crop and rotation matching the saved file, refused files, failed and offline saves, camera, privacy and accessibility; it puts back whatever pictures Alex and Sam had. It starts local mode on port 3000 when the port is free and uses temporary accounts in the local database.
 
 Run one with `npx playwright test --project=app`. Neither is part of `npm run check`. Screenshots and traces go to ignored `artifacts/` and `test-results/`.
 

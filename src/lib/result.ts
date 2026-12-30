@@ -38,6 +38,16 @@ const MESSAGES: Record<string, string> = {
   upload_failed: "Upload failed. Please try again.",
   already_checked_in: "You've already checked in this habit for that day.",
   day_closed: "That day is closed.",
+  // profile pictures
+  photo_unsupported: "That file isn't a photo we can use. Choose a JPEG, PNG, WebP or iPhone photo.",
+  photo_heic: "This browser can't open iPhone HEIC photos. Try Safari, or save it as a JPEG first.",
+  photo_too_big: "That photo is too large. Try one under 30 MB.",
+  photo_too_small: "That picture is too small. Choose one at least 64 pixels wide and tall.",
+  invalid_avatar: "Couldn't use that picture. Please choose another.",
+  avatar_failed: "Couldn't save your picture. Your current one hasn't changed. Please try again.",
+  avatar_remove_failed: "Couldn't remove your picture. Please try again.",
+  offline: "You're offline. Reconnect, then try again.",
+  connection_lost: "The connection dropped. Check your internet and try again.",
   // challenges
   invalid_checkin: "That check-in isn't available.",
   invalid_challenge: "That vote isn't available.",

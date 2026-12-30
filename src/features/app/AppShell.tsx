@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RankCrest } from "@/components/RankCrest";
 import { submitCheckin, undoCheckin } from "@/features/checkin/actions";
 import { prepareProof, ProofError, proofFormData } from "@/features/checkin/photo";
+import { AvatarContext, useAvatarStore } from "@/features/avatar/store";
 import { getLeagueSnapshot, type LeagueSnapshot } from "@/features/progression/actions";
 import type { SocialAction } from "@/features/progression/PlanCard";
 import { RANKS, rankProgress } from "@/features/progression/ranks";
@@ -42,13 +43,16 @@ export function AppShell(props: {
   const [openChat, setOpenChat] = useState<string | null>(null);
   const [pendingReact, setPendingReact] = useState<string | null>(null);
   const [hexagonPublic, setHexagonPublic] = useState(props.initialStats.hexagon_public ?? true);
+  const { avatars, merge: mergeAvatars, setOne: setAvatar } = useAvatarStore(props.initial.avatars);
   const busy = useRef(false);
   const revision = useRef(0);
   const week = snapshot.week;
   const myPoints = week.members.find((m) => m.is_me)?.points ?? 0;
   const left = snapshot.today.habits.filter((h) => !h.completed).length;
 
-  useEffect(() => { if (!busy.current) setSnapshot(props.initial); }, [props.initial]);
+  /** Show a snapshot from the server, pictures included. */
+  const apply = useCallback((next: LeagueSnapshot) => { setSnapshot(next); mergeAvatars(next.avatars); }, [mergeAvatars]);
+  useEffect(() => { if (!busy.current) apply(props.initial); }, [props.initial, apply]);
 
   const go = useCallback((next: TabId) => {
     setTab(next);
@@ -64,9 +68,9 @@ export function AppShell(props: {
     const startedAt = revision.current;
     try {
       const res = await getLeagueSnapshot(leagueId);
-      if (res.ok && startedAt === revision.current) setSnapshot(res.data);
+      if (res.ok && startedAt === revision.current) apply(res.data);
     } catch { /* offline: keep what we have */ }
-  }, [leagueId]);
+  }, [leagueId, apply]);
   useEffect(() => {
     const timer = setInterval(refresh, 20_000);
     window.addEventListener("focus", refresh);
@@ -101,7 +105,7 @@ export function AppShell(props: {
       if (!res.ok) { setToast({ text: res.error, tone: "bad" }); return; }
       const before = rankProgress(myPoints, week.habit_count);
       const after = rankProgress(res.data.week.members.find((m) => m.is_me)?.points ?? 0, res.data.week.habit_count);
-      setSnapshot(res.data);
+      apply(res.data);
       setToast({ text: file ? `+${after.lp - before.lp || 20} LP. Nice.` : "Check-in removed.", tone: "good" });
       if (file && after.index > before.index) setPromotion(after.index);
       void getMyStats(leagueId).then((r) => { if (r.ok) setStats(r.data); }).catch(() => {});
@@ -146,7 +150,7 @@ export function AppShell(props: {
   }
   const showError = (text: string) => setToast({ text, tone: "bad" });
 
-  return <div className="app" data-tab={tab}>
+  return <AvatarContext.Provider value={avatars}><div className="app" data-tab={tab}>
     <div className="app-body">
       {tab === "tasks" && <TasksTab leagueId={leagueId} today={snapshot.today} week={week} feed={snapshot.feed} urls={snapshot.urls}
         timeZone={props.timeZone} pendingId={pendingId} socialPending={socialPending} localDemo={props.localDemo} onToggle={toggle} onSocial={social} />}
@@ -159,7 +163,8 @@ export function AppShell(props: {
         onReact={react} pendingReact={pendingReact} initialView={props.initialLeagueView} />}
       {tab === "stats" && <StatsTab stats={stats} week={week} onStats={setStats} onError={showError} />}
       {tab === "profile" && <ProfileTab me={me} week={week} leagues={props.leagues} currentLeague={leagueId}
-        hexagonPublic={hexagonPublic} onHexagonPublic={setHexagonPublic} onError={showError} />}
+        hexagonPublic={hexagonPublic} onHexagonPublic={setHexagonPublic}
+        onPicture={(picture) => { revision.current += 1; setAvatar(me.id, picture); }} onError={showError} />}
     </div>
 
     <div className="toast-area" aria-live="polite">
@@ -176,5 +181,5 @@ export function AppShell(props: {
         <span className="nav-label">{t.label}</span>
       </button>)}
     </nav>
-  </div>;
+  </div></AvatarContext.Provider>;
 }

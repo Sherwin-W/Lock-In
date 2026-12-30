@@ -31,9 +31,11 @@ export async function middleware(request: NextRequest) {
   if (pathname === "/api/local" || pathname.startsWith("/api/local/")) {
     return isLocalMode() ? response : new NextResponse(null, { status: 404 });
   }
+  // Endpoints answer signed-out callers with their own 401, not a login page.
+  const isApi = pathname.startsWith("/api/");
   const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
   if (isLocalMode()) {
-    if (!request.cookies.has(LOCAL_SESSION_COOKIE) && !isPublic) {
+    if (!request.cookies.has(LOCAL_SESSION_COOKIE) && !isPublic && !isApi) {
       const url = request.nextUrl.clone();
       url.pathname = "/login";
       url.search = `?next=${encodeURIComponent(pathname + search)}`;
@@ -85,7 +87,7 @@ export async function middleware(request: NextRequest) {
       headers: { "Cache-Control": "private, no-store" },
     });
   }
-  if (!user && !isPublic) {
+  if (!user && !isPublic && !isApi) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = `?next=${encodeURIComponent(pathname + search)}`;

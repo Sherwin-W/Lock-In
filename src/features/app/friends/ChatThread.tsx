@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AppIcon, Avatar, Overlay, useDeviceState } from "../ui";
+import { Avatar } from "@/features/avatar/Avatar";
+import { AppIcon, Overlay, useDeviceState } from "../ui";
 
-export type ChatMessage = { id: string; from: string; name?: string; text: string; at: number; kind?: "system" };
+export type ChatMessage = { id: string; from: string; name?: string; text: string; at: number; kind?: "system";
+  /** Whose picture goes with a system message. */
+  who?: { id: string; name: string };
+};
 
 /**
  * Device-only chat. Messages are stored in this browser until a real
@@ -39,16 +43,16 @@ export function ChatThread({ meId, meName, threadId, title, subtitle, seed, onCl
   return <Overlay><div className="chat-screen" role="dialog" aria-modal="true" aria-label={`Chat with ${title}`}>
     <header className="chat-head">
       <button type="button" className="icon-btn" onClick={onClose} aria-label="Back"><AppIcon name="back" /></button>
-      <Avatar name={title} seed={seed} size={38} />
+      {threadId.startsWith("league-") ? <span className="group-badge small"><AppIcon name="league" size={18} /></span> : <Avatar name={title} seed={seed} size={38} />}
       <div className="min-w-0 flex-1"><strong className="truncate block">{title}</strong><small className="muted-2 truncate block">{subtitle}</small></div>
       {action}
     </header>
     <div className="chat-body">
       <p className="chat-note"><AppIcon name="lock" size={13} /> Messages stay on this device for now. Sending to friends comes later.</p>
       {all.map((m) => m.kind === "system"
-        ? <p key={m.id} className="chat-system">{m.text}</p>
+        ? <p key={m.id} className="chat-system">{m.who && <Avatar name={m.who.name} seed={m.who.id} size={22} />}{m.text}</p>
         : <div key={m.id} className={`bubble-row ${m.from === meId ? "mine" : ""}`}>
-          {m.from !== meId && m.name && <span className="bubble-name">{m.name}</span>}
+          {m.from !== meId && m.name && <span className="bubble-name"><Avatar name={m.name} seed={m.from} size={20} />{m.name}</span>}
           <p className="bubble">{m.text}</p>
         </div>)}
       <div ref={end} />

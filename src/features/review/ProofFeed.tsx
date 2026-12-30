@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Avatar } from "@/features/avatar/Avatar";
 import { friendlyError, type ActionResult } from "@/lib/result";
 import { prepareProof, ProofError, proofFormData } from "@/features/checkin/photo";
 import { usePhotoPicker } from "@/features/checkin/usePhotoPicker";
@@ -119,7 +120,8 @@ function ProofCard({ leagueId, item, urls, onAction, pending }: { leagueId: stri
     <li aria-label={`${item.is_me ? "You" : item.display_name} · ${item.habit_label}`} className="rounded-xl border border-stone-200 bg-white p-3">
       {picker.input}
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <Avatar name={item.display_name} seed={item.user_id} size={36} />
+        <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">
             {item.is_me ? "You" : item.display_name} · {item.habit_label}
           </p>

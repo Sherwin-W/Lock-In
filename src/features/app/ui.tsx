@@ -37,6 +37,7 @@ const PATHS = {
   profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0",
   thumbUp: "M7 10v10H4V10h3Zm0 0 4-7c1.5 0 2.5 1 2.2 2.6L12.6 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7",
   thumbDown: "M17 14V4h3v10h-3Zm0 0-4 7c-1.5 0-2.5-1-2.2-2.6l.6-3.4H5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.2 4H17",
+  rotate: "M20 5v5h-5M19.4 10A8 8 0 1 0 20 14",
   trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -81,20 +82,6 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
       {o.label}{o.badge ? <span className="seg-badge">{o.badge}</span> : null}
     </button>)}
   </div>;
-}
-
-/* Avatar ------------------------------------------------------------------ */
-const AVATAR_COLORS = ["#ff8a65", "#9b7bea", "#5fa8e8", "#f2b632", "#f07fae", "#58b67e", "#7c8cf8", "#e57373"];
-export function colorFor(seed: string) {
-  let h = 0;
-  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length];
-}
-export function Avatar({ name, seed, size = 44, ring }: { name: string; seed: string; size?: number; ring?: string }) {
-  return <span className="avatar" aria-hidden style={{ width: size, height: size, background: colorFor(seed), fontSize: size * 0.42,
-    boxShadow: ring ? `0 0 0 3px var(--surface), 0 0 0 5px ${ring}` : undefined }}>
-    {(name.trim()[0] ?? "?").toUpperCase()}
-  </span>;
 }
 
 /* On-device state (mock chat, quick add, preferences) --------------------- */

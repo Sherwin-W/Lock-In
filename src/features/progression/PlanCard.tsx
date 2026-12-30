@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Avatar } from "@/features/avatar/Avatar";
 import { Icon } from "@/components/Icon";
 import { makePlan, respondToPlan, cancelPlan } from "./social-actions";
 import type { SocialState } from "./types";
@@ -19,6 +20,7 @@ export function PlanCard({ leagueId, today, timeZone, social, pending, onAction 
     {plan ? <>
       <p className="eyebrow mb-2">Your next thing, together</p><h3>{plan.label}</h3>
       <p className="small font-semibold mt-2">{formatted}</p><p className="muted text-[11px] mt-1">{timeZone.replaceAll("_", " ")}</p>
+      {plan.participants.length > 0 && <span className="ladder-who mt-3">{plan.participants.map((p) => <Avatar key={p.user_id} name={p.display_name} seed={p.user_id} size={32} />)}</span>}
       <p className="small muted mt-3">{plan.participants.length ? `${plan.participants.map((p) => p.is_me ? "You" : p.display_name).join(" & ")} ${plan.participants.length === 1 && !plan.participants[0].is_me ? "is" : "are"} in.` : "A spot is open for you."}</p>
       <div className="flex flex-wrap items-center gap-3 mt-3"><button className={joined ? "btn-secondary" : "btn-primary"} disabled={pending} onClick={() => onAction("plan", () => respondToPlan(plan.id, !joined))}>{joined ? "Can’t make it" : "I’m in"}</button>{plan.is_creator && <button className="text-button" disabled={pending} onClick={() => setConfirmCancel(true)}>Cancel plan</button>}</div>
       {confirmCancel && <div className="mt-3"><p className="small">Cancel this plan for everyone?</p><div className="flex gap-3 mt-2"><button className="btn-secondary" disabled={pending} onClick={async () => { await onAction("plan", () => cancelPlan(plan.id)); setConfirmCancel(false); }}>Yes, cancel plan</button><button className="text-button" onClick={() => setConfirmCancel(false)}>Keep plan</button></div></div>}

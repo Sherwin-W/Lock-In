@@ -6,11 +6,12 @@ import { RankCrest } from "@/components/RankCrest";
 import { submitCheckin, undoCheckin } from "@/features/checkin/actions";
 import { prepareProof, ProofError, proofFormData } from "@/features/checkin/photo";
 import { AvatarContext, useAvatarStore } from "@/features/avatar/store";
-import { getLeagueSnapshot, type LeagueSnapshot } from "@/features/progression/actions";
+import type { LeagueSnapshot } from "@/lib/league-snapshot";
 import type { SocialAction } from "@/features/progression/PlanCard";
 import { RANKS, rankProgress } from "@/features/progression/ranks";
 import { friendlyError } from "@/lib/result";
-import { getActivity, getMyFriends, getMyStats, markActivitySeen, reactToProof, setCaption, setRestDay, toggleEmoji } from "./actions";
+import { reactToProof, setCaption, setRestDay, toggleEmoji } from "./actions";
+import { getActivity, getChats, getLeagueSnapshot, getMyFriends, getMyStats, markActivitySeen, useNewest } from "./data";
 import { Celebrate, type Burst } from "./Celebrate";
 import { InboxSheet } from "./inbox/Inbox";
 import { usePullToRefresh } from "./usePullToRefresh";
@@ -27,7 +28,6 @@ import { AppIcon, type IconName } from "./ui";
 import type { Activity, Friend, LeagueSummary, MyStats, TabId } from "./types";
 import type { EmojiReaction } from "@/features/review/types";
 import type { DayState } from "@/features/checkin/types";
-import { getChats } from "@/features/messages/actions";
 import type { ChatSummary, ChatTarget } from "@/features/messages/types";
 import { sendCheer } from "@/features/progression/social-actions";
 import { ChatThread, type ChatMessage } from "./friends/ChatThread";
@@ -75,6 +75,9 @@ export function AppShell(props: {
   const busy = useRef(false);
   const revision = useRef(0);
   const openedHere = useRef(false);
+  const newestStats = useNewest(), newestFriends = useNewest(), newestActivity = useNewest(), newestChats = useNewest();
+  /** Which League section to open; a new number opens it again. */
+  const [leagueJump, setLeagueJump] = useState<{ view?: LeagueView; n: number }>({ view: props.initialLeagueView, n: 0 });
   const week = snapshot.week;
   const myPoints = week.members.find((m) => m.is_me)?.points ?? 0;
   const left = snapshot.today.habits.filter((h) => !h.completed).length;
@@ -90,6 +93,17 @@ export function AppShell(props: {
     window.history.replaceState(window.history.state, "", url);
     window.scrollTo({ top: 0 });
   }, []);
+
+  const loadStats = useCallback(async () => {
+    const newest = newestStats();
+    try { const r = await getMyStats(leagueId); if (r.ok && newest()) setStats(r.data); } catch { /* offline: keep what we have */ }
+  }, [leagueId, newestStats]);
+  /** A change made here: an older answer still on its way must not undo it. */
+  const editStats = useCallback((s: MyStats) => { newestStats(); setStats(s); }, [newestStats]);
+  const loadFriends = useCallback(async () => {
+    const newest = newestFriends();
+    try { const r = await getMyFriends(); if (r.ok && newest()) setFriends(r.data); } catch { /* offline */ }
+  }, [newestFriends]);
 
   // The garden opens over Tasks, which stays as it was. It has its own history
   // entry, so the phone's back gesture closes it too.
@@ -131,8 +145,9 @@ export function AppShell(props: {
   // Inbox: on load, every minute and when the app comes back to the front.
   const loadActivity = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
-    try { const r = await getActivity(); if (r.ok) setActivity(r.data); } catch { /* offline */ }
-  }, []);
+    const newest = newestActivity();
+    try { const r = await getActivity(); if (r.ok && newest()) setActivity(r.data); } catch { /* offline */ }
+  }, [newestActivity]);
   useEffect(() => {
     void loadActivity();
     const timer = setInterval(loadActivity, 60_000);
@@ -142,8 +157,9 @@ export function AppShell(props: {
   // Chats: list with unread counts, refreshed every 20s, on focus and after a chat changes.
   const loadChats = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
-    try { const r = await getChats(); if (r.ok) setChats(r.data); } catch { /* offline */ }
-  }, []);
+    const newest = newestChats();
+    try { const r = await getChats(); if (r.ok && newest()) setChats(r.data); } catch { /* offline */ }
+  }, [newestChats]);
   useEffect(() => {
     void loadChats();
     const timer = setInterval(loadChats, 20_000);
@@ -160,7 +176,9 @@ export function AppShell(props: {
 
   function openInbox() {
     setInboxOpen(true);
+    if (!activity) void loadActivity();
     if (activity?.unread) {
+      newestActivity();
       setActivity((a) => a && { ...a, unread: 0 });
       void markActivitySeen().catch(() => {});
     }
@@ -171,10 +189,7 @@ export function AppShell(props: {
   }
 
   const { pull, refreshing } = usePullToRefresh(async () => {
-    const [snap, st] = await Promise.all([getLeagueSnapshot(leagueId), getMyStats(leagueId), loadActivity()]);
-    if (snap.ok) apply(snap.data);
-    if (st.ok) setStats(st.data);
-    if (tab === "friends") { const f = await getMyFriends(); if (f.ok) setFriends(f.data); }
+    await Promise.all([refresh(), loadStats(), loadActivity(), tab === "friends" ? loadFriends() : null]);
   });
 
   useEffect(() => {
@@ -186,9 +201,9 @@ export function AppShell(props: {
 
   // Stats and friends refresh when their tab opens.
   useEffect(() => {
-    if (tab === "stats") void getMyStats(leagueId).then((r) => { if (r.ok) setStats(r.data); }).catch(() => {});
-    if (tab === "friends") void getMyFriends().then((r) => { if (r.ok) setFriends(r.data); }).catch(() => {});
-  }, [tab, leagueId]);
+    if (tab === "stats") void loadStats();
+    if (tab === "friends") void loadFriends();
+  }, [tab, loadStats, loadFriends]);
 
   useEffect(() => {
     if (!toast) return;
@@ -217,7 +232,7 @@ export function AppShell(props: {
       if (file) setBurst({ id: Date.now(), big: perfect });
       setToast({ text: file ? (perfect ? `Perfect day! +${after.lp - before.lp || 20} LP` : `+${after.lp - before.lp || 20} LP. Nice.`) : "Check-in removed.", tone: "good" });
       if (file && after.index > before.index) setPromotion(after.index);
-      void getMyStats(leagueId).then((r) => { if (r.ok) setStats(r.data); }).catch(() => {});
+      void loadStats();
     } catch (e) {
       setToast({ text: e instanceof ProofError ? friendlyError(e.message) : "Couldn’t save right now. Check your connection.", tone: "bad" });
     } finally { busy.current = false; setPendingId(null); }
@@ -297,7 +312,7 @@ export function AppShell(props: {
       if (!res.ok) return showError(res.error);
       setStats((s) => ({ ...s, ...res.data }));
       setToast({ text: on ? "Rest day set. Your streak is safe." : "Rest day removed.", tone: "good" });
-      void getMyStats(leagueId).then((r) => { if (r.ok) setStats(r.data); }).catch(() => {});
+      void loadStats();
     } catch { showError("Couldn’t connect. Please try again."); } finally { setRestBusy(false); }
   }
 
@@ -345,7 +360,8 @@ export function AppShell(props: {
       <span className={refreshing ? "spin" : ""} style={refreshing ? undefined : { transform: `rotate(${pull * 300}deg)` }}><AppIcon name="rotate" size={18} /></span>
     </div>}
     <Celebrate burst={burst} />
-    <InboxSheet open={inboxOpen} activity={activity} onClose={closeInbox} />
+    <InboxSheet open={inboxOpen} activity={activity} onClose={closeInbox} leagueId={leagueId}
+      onGo={(next, view) => { closeInbox(); setLeagueJump((j) => ({ view, n: j.n + 1 })); go(next); }} />
     <div className="app-body">
       {tab === "tasks" && <TasksTab leagueId={leagueId} today={snapshot.today} week={week} feed={snapshot.feed} urls={snapshot.urls}
         timeZone={props.timeZone} pendingId={pendingId} socialPending={socialPending} localDemo={props.localDemo} onToggle={toggle} onSocial={social}
@@ -355,18 +371,18 @@ export function AppShell(props: {
       {tab === "friends" && <FriendsTab leagueId={leagueId} leagueName={props.leagueName} me={me} friends={friends} week={week}
         today={snapshot.today.date} inviteUrl={props.inviteUrl} localDemo={props.localDemo} socialPending={socialPending} onSocial={social}
         chats={chats} onOpenChat={setChat} unread={activity?.unread ?? 0} onInbox={openInbox} />}
-      {tab === "league" && <LeagueTab leagueId={leagueId} leagueName={props.leagueName} timeZone={props.timeZone} createdBy={props.createdBy}
+      {tab === "league" && <LeagueTab key={leagueJump.n} leagueId={leagueId} leagueName={props.leagueName} timeZone={props.timeZone} createdBy={props.createdBy}
         me={me} week={week} feed={snapshot.feed} urls={snapshot.urls} today={snapshot.today.date} leagues={props.leagues} invite={props.invite}
         socialPending={socialPending} onSocial={social}
         chat={chats.find((c) => c.kind === "league" && c.league_id === leagueId) ?? null} onOpenChat={setChat}
-        onReact={react} onEmoji={emoji} pendingReact={pendingReact} habits={snapshot.today.habits} initialView={props.initialLeagueView} />}
-      {tab === "stats" && <StatsTab leagueId={leagueId} today={snapshot.today.date} stats={stats} week={week} onStats={setStats} onError={showError} />}
+        onReact={react} onEmoji={emoji} pendingReact={pendingReact} habits={snapshot.today.habits} initialView={leagueJump.view} />}
+      {tab === "stats" && <StatsTab leagueId={leagueId} today={snapshot.today.date} stats={stats} week={week} onStats={editStats} onError={showError} />}
       {tab === "profile" && <ProfileTab me={me} week={week} leagues={props.leagues} currentLeague={leagueId}
         hexagonPublic={hexagonPublic} onHexagonPublic={setHexagonPublic}
         onPicture={(picture) => { revision.current += 1; setAvatar(me.id, picture); }} onError={showError} />}
     </div>
 
-    {gardenOpen && <Garden leagueId={leagueId} stats={stats} onStats={setStats} initial={garden} onGarden={setGarden} onClose={closeGarden}
+    {gardenOpen && <Garden leagueId={leagueId} stats={stats} onStats={editStats} initial={garden} onGarden={setGarden} onClose={closeGarden}
       localDemo={props.localDemo} />}
     {chatView && <ChatThread key={JSON.stringify(chatView.target)} target={chatView.target} title={chatView.title} subtitle={chatView.subtitle}
       seed={chatView.seed} group={chatView.group} summary={chatView.summary} localDemo={props.localDemo} extra={chatView.extra}

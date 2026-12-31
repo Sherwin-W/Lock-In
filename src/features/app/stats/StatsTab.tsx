@@ -5,8 +5,8 @@ import { RankCrest } from "@/components/RankCrest";
 import { rankProgress, LP_PER_CHECKIN } from "@/features/progression/ranks";
 import type { WeekState } from "@/features/progression/types";
 import { setHabitPillar } from "../actions";
-import { Segmented, Sheet, shortDate } from "../ui";
-import type { MyStats } from "../types";
+import { Segmented, Sheet, shortDate, useGrowIn } from "../ui";
+import type { CalendarMonth, MyStats } from "../types";
 import { Hexagon } from "./Hexagon";
 import { HABIT_PILLARS, PillarInfoSheet, PillarLegend } from "./PillarInfo";
 import { PillarCreature } from "./PillarCreature";
@@ -14,11 +14,16 @@ import { CalendarView } from "./Calendar";
 import { STAGE_AT, guessPillar, pillarStates, type PillarState } from "./pillars";
 
 type View = "hexagon" | "calendar" | "numbers";
+const VIEWS: { id: View; label: string }[] = [{ id: "hexagon", label: "Hexagon" }, { id: "calendar", label: "Calendar" }, { id: "numbers", label: "Numbers" }];
+const place = (v: View) => VIEWS.findIndex((x) => x.id === v);
 
 export function StatsTab({ leagueId, today, stats, week, onStats, onError }: {
   leagueId: string; today: string; stats: MyStats; week: WeekState; onStats: (s: MyStats) => void; onError: (msg: string) => void;
 }) {
   const [view, setView] = useState<View>("hexagon");
+  /** Which side the next view slides in from: 1 right, -1 left, 0 on first open. */
+  const [from, setFrom] = useState(0);
+  const [months] = useState(() => new Map<string, CalendarMonth>());
   const states = useMemo(() => pillarStates(stats), [stats]);
   const [picked, setPicked] = useState<number | null>(null);
   const [info, setInfo] = useState<number | null>(null);
@@ -41,15 +46,15 @@ export function StatsTab({ leagueId, today, stats, week, onStats, onError }: {
       <RankCrest level={rank.index} size={46} />
     </header>
 
-    <Segmented label="Stats view" value={view} onChange={setView}
-      options={[{ id: "hexagon", label: "Hexagon" }, { id: "calendar", label: "Calendar" }, { id: "numbers", label: "Numbers" }]} />
+    <Segmented label="Stats view" value={view} options={VIEWS}
+      onChange={(next) => { setFrom(Math.sign(place(next) - place(view))); setView(next); }} />
 
-    {view === "hexagon" ? <>
+    <div key={view} className="sub-view" style={{ "--from": from } as React.CSSProperties}>{view === "hexagon" ? <>
       <section className="panel hex-panel">
         <Hexagon states={states} onPick={setPicked} onInfo={setInfo} label="Your pillars" />
         <p className="hex-caption">{strongest.points > 0
           ? <>Strongest: <strong style={{ color: strongest.pillar.deep }}>{strongest.pillar.name}</strong> · {strongest.pillar.stages[strongest.stage]}</>
-          : "Check in to hatch your first creature."}<br /><span className="tiny">Tap a pillar&apos;s name to see what counts.</span></p>
+          : "Check in to hatch your first creature."}<br /><span className="tiny">Tap a dot for its score, or a pillar&apos;s name to see what counts.</span></p>
       </section>
       <div className="pillar-grid">
         {states.map((s, i) => <div key={s.pillar.id} className="pillar-card"
@@ -59,7 +64,7 @@ export function StatsTab({ leagueId, today, stats, week, onStats, onError }: {
             <span className="pillar-meta">
               <span className="pillar-name">{s.pillar.name}</span>
               <span className="pillar-stage">{s.pillar.stages[s.stage]} <small>Lv {s.stage + 1}</small></span>
-              <span className="mini-track"><span style={{ width: `${Math.round(s.progress * 100)}%` }} /></span>
+              <PillarBar progress={s.progress} />
               <span className="pillar-next">{s.next === null ? "Max form" : `${s.points}/${s.next}`}</span>
             </span>
           </button>
@@ -67,18 +72,24 @@ export function StatsTab({ leagueId, today, stats, week, onStats, onError }: {
         </div>)}
       </div>
       <details className="panel legend-panel"><summary>What grows each pillar</summary><PillarLegend states={states} onInfo={setInfo} /></details>
-    </> : view === "calendar" ? <CalendarView leagueId={leagueId} today={today} habitCount={week.habit_count} />
-      : <Numbers stats={stats} week={week} />}
+    </> : view === "calendar" ? <CalendarView leagueId={leagueId} today={today} habitCount={week.habit_count} months={months} />
+      : <Numbers stats={stats} week={week} />}</div>
 
     <EvolutionSheet state={picked === null ? null : states[picked]} onClose={() => setPicked(null)} habits={stats.habits} onMove={move} />
     <PillarInfoSheet state={info === null ? null : states[info]} habits={stats.habits} onClose={() => setInfo(null)} />
   </div>;
 }
 
+function PillarBar({ progress }: { progress: number }) {
+  const { ref, grow } = useGrowIn<HTMLSpanElement>();
+  return <span ref={ref} className={`mini-track ${grow}`}><span style={{ width: `${Math.round(progress * 100)}%` }} /></span>;
+}
+
 function Numbers({ stats, week }: { stats: MyStats; week: WeekState }) {
   const me = week.members.find((m) => m.is_me);
   const bars = [...week.history].reverse().map((h) => ({ label: shortDate(h.week_start), lp: h.points * LP_PER_CHECKIN }))
     .concat([{ label: "This week", lp: (me?.points ?? 0) * LP_PER_CHECKIN }]);
+  const { ref, grow } = useGrowIn<HTMLDivElement>();
   const max = Math.max(1, ...bars.map((b) => b.lp));
   const tiles: [string, string | number, string][] = [
     ["All-time LP", stats.total_points * LP_PER_CHECKIN, `${stats.total_points} check-ins`],
@@ -96,10 +107,10 @@ function Numbers({ stats, week }: { stats: MyStats; week: WeekState }) {
     </div>)}</div>
     <section className="panel">
       <h2 className="panel-title">LP by week</h2>
-      <div className="bars" role="img" aria-label={bars.map((b) => `${b.label}: ${b.lp} LP`).join(", ")}>
+      <div ref={ref} className={`bars ${grow}`} role="img" aria-label={bars.map((b) => `${b.label}: ${b.lp} LP`).join(", ")}>
         {bars.map((b, i) => <div className="bar-col" key={b.label}>
           <span className="bar-val">{b.lp}</span>
-          <div className={`bar ${i === bars.length - 1 ? "bar-now" : ""}`} style={{ height: `${Math.max(4, (b.lp / max) * 100)}%` }} />
+          <div className={`bar ${i === bars.length - 1 ? "bar-now" : ""}`} style={{ height: `${Math.max(4, (b.lp / max) * 100)}%`, transitionDelay: `${i * 45}ms` }} />
           <span className="bar-label">{b.label}</span>
         </div>)}
       </div>

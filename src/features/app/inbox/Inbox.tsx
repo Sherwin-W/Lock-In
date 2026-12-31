@@ -36,7 +36,11 @@ function describe(i: ActivityItem, multi: boolean): string {
 }
 
 /** The last 14 days of things that happened to you, across your leagues. */
-export function InboxSheet({ open, activity, onClose }: { open: boolean; activity: Activity | null; onClose: () => void }) {
+export function InboxSheet({ open, activity, onClose, leagueId, onGo }: {
+  open: boolean; activity: Activity | null; onClose: () => void;
+  /** The league on screen; items about it switch tab instead of loading a page. */
+  leagueId: string; onGo: (tab: "tasks" | "league", view?: "wins") => void;
+}) {
   const now = useNow();
   const items = activity?.items ?? [];
   const multi = new Set(items.map((i) => i.league_id)).size > 1;
@@ -49,7 +53,12 @@ export function InboxSheet({ open, activity, onClose }: { open: boolean; activit
         : <ul className="inbox">{items.map((i, k) => {
           const photo = i.kind === "thumbs" || i.kind === "emoji";
           return <li key={`${i.kind}-${i.at}-${k}`}>
-            <Link className={`inbox-item ${i.unread ? "unread" : ""}`} onClick={onClose}
+            <Link className={`inbox-item ${i.unread ? "unread" : ""}`}
+              onClick={(e) => {
+                if (i.league_id !== leagueId || e.metaKey || e.ctrlKey) { onClose(); return; }
+                e.preventDefault(); // already in this league: just switch tab
+                if (i.kind === "plan") onGo("tasks"); else onGo("league", photo ? "wins" : undefined);
+              }}
               href={`/league/${i.league_id}?tab=${photo ? "wins" : i.kind === "plan" ? "tasks" : "league"}`}>
               {i.actor_id && i.actor_name ? <Avatar name={i.actor_name} seed={i.actor_id} size={36} />
                 : <span className="inbox-icon"><AppIcon name={i.kind === "host" ? "crown" : "thumbUp"} size={18} /></span>}

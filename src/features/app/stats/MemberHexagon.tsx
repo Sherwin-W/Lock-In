@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "@/features/avatar/Avatar";
-import { getMemberStats } from "../actions";
+import { getMemberStats } from "../data";
 import { AppIcon, Sheet } from "../ui";
 import type { MyStats } from "../types";
 import { Hexagon } from "./Hexagon";

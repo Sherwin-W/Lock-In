@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { LinkBusy } from "@/components/LinkBusy";
 import { useRouter } from "next/navigation";
 import { RankCrest } from "@/components/RankCrest";
 import { Avatar } from "@/features/avatar/Avatar";
@@ -186,7 +187,7 @@ function LeagueMenu({ current, leagues }: { current: string; leagues: LeagueSumm
   return <div className="league-menu">
     <h3 className="sheet-sub">Your leagues</h3>
     <ul className="person-list">{leagues.map((l) => <li key={l.id}>
-      <Link href={`/league/${l.id}?tab=league`} className="league-pick">
+      <Link href={`/league/${l.id}?tab=league`} className="league-pick"><LinkBusy />
         <span className="group-badge small"><AppIcon name="league" size={18} /></span>
         <span className="min-w-0 flex-1 truncate">{l.name}</span>
         {l.id === current ? <span className="count-pill">Here</span> : <AppIcon name="chevron" size={16} />}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LP_PER_CHECKIN } from "@/features/progression/ranks";
-import { getWeekRecap } from "../actions";
+import { getWeekRecap } from "../data";
 import type { WeekRecap } from "../types";
 import { AppIcon, shortDate, useDeviceState } from "../ui";
 

@@ -45,7 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     </header>
     <main id="main" className="app-shell">
       {isLocalMode() && <p className="demo-notice"><span className="demo-dot" />Local demo · made-up accounts welcome · saved on this device</p>}
-      {isLocalMode() && user?.email?.endsWith("@habit-league.demo") && <div className="demo-switch"><p>Sample league · viewing as <strong>{user.email.startsWith("alex") ? "Alex" : "Sam"}</strong></p><div className="flex items-center gap-3"><Link href="/demo/next-week" className="demo-preview-link">Preview Monday</Link><form action={startLocalDemo}><button name="persona" value={user.email.startsWith("alex") ? "sam" : "alex"}>Switch to {user.email.startsWith("alex") ? "Sam" : "Alex"} ↔</button></form></div></div>}
+      {isLocalMode() && user?.email?.endsWith("@habit-league.demo") && <div className="demo-switch"><p>Sample league · viewing as <strong>{user.email.startsWith("alex") ? "Alex" : "Sam"}</strong></p><div className="flex items-center gap-3"><Link href="/demo/next-week" className="demo-preview-link">Preview Monday</Link><Link href="/demo/social" className="demo-preview-link">Test data</Link><form action={startLocalDemo}><button name="persona" value={user.email.startsWith("alex") ? "sam" : "alex"}>Switch to {user.email.startsWith("alex") ? "Sam" : "Alex"} ↔</button></form></div></div>}
       {children}
       <InstallPrompt />
     </main>

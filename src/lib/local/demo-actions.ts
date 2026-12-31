@@ -14,6 +14,7 @@ export async function startLocalDemo(form: FormData) {
   const db = await getLocalDb();
   const demo = await prepareDemo(db);
   await (await import("./garden")).prepareGardens(db, demo);
+  await (await import("./social")).prepareSocial(db, demo);
   const token = randomBytes(32).toString("hex");
   await db.query("insert into auth.local_sessions(token,user_id) values ($1,$2)", [token, demo[persona]]);
   (await cookies()).set(LOCAL_SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 604800 });

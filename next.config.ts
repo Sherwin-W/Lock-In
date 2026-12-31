@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   // Keep the dev-only Next badge off the bottom tab bar.
   devIndicators: { position: "top-right" },
   serverExternalPackages: ["@electric-sql/pglite"],
+  // Local demo media never belongs in a deployment.
+  outputFileTracingExcludes: { "/**": ["./src/lib/local/fixtures/**"] },
   // Send metadata in <head> to every browser. Next otherwise streams it into
   // <body>, where Chrome ignores the manifest link and won't offer to install.
   htmlLimitedBots: /.*/,

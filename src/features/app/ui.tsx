@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useSheetDrag } from "./useSheetDrag";
 
 /** Overlays render at <body> so transformed/animated parents can't clip them. */
 export function Overlay({ children }: { children: React.ReactNode }) {
@@ -60,12 +61,14 @@ export function AppIcon({ name, size = 22, filled = false }: { name: IconName; s
 /** Matches .sheet-backdrop.leaving in app.css. */
 const SHEET_OUT_MS = 170;
 
-/* Bottom sheet ------------------------------------------------------------ */
+/* Bottom sheet: closes with X, Escape, a tap outside, or a drag down (see useSheetDrag). */
 export function Sheet({ open, onClose, title, children, tall = false }: {
   open: boolean; onClose: () => void; title: string; children: React.ReactNode; tall?: boolean;
 }) {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
+  const handle = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const [leaving, setLeaving] = useState(false);
   const latest = useRef(onClose);
   useEffect(() => { latest.current = onClose; }, [onClose]);
@@ -75,8 +78,11 @@ export function Sheet({ open, onClose, title, children, tall = false }: {
   }, []);
   useEffect(() => {
     if (!leaving) return;
-    const t = setTimeout(() => { setLeaving(false); latest.current(); }, SHEET_OUT_MS);
-    return () => clearTimeout(t);
+    const finish = () => { setLeaving(false); latest.current(); };
+    const t = setTimeout(finish, SHEET_OUT_MS);
+    // A tap on the page while it slides away: close now, so what the tap opens isn't closed again.
+    window.addEventListener("pointerdown", finish, { capture: true, once: true });
+    return () => { clearTimeout(t); window.removeEventListener("pointerdown", finish, true); };
   }, [leaving]);
   // Focus once when it opens. The parent re-renders on every background refresh,
   // which must not pull focus out of a field someone is typing in.
@@ -87,14 +93,18 @@ export function Sheet({ open, onClose, title, children, tall = false }: {
     panel.current?.focus();
     return () => { window.removeEventListener("keydown", onKey); setLeaving(false); };
   }, [open, close]);
+  // Dragged off the screen already, so there is nothing left to animate.
+  useSheetDrag({ open, panel, handle, body, onDismiss: useCallback(() => latest.current(), []) });
   if (!open) return null;
   return <Overlay><div className={`sheet-backdrop ${leaving ? "leaving" : ""}`} inert={leaving} aria-hidden={leaving || undefined} onClick={close}>
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={id}
       className={`sheet ${tall ? "sheet-tall" : ""}`} onClick={(e) => e.stopPropagation()}>
-      <div className="sheet-grip" aria-hidden />
-      <div className="sheet-head"><h2 id={id}>{title}</h2>
-        <button type="button" className="icon-btn" onClick={close} aria-label="Close"><AppIcon name="close" size={18} /></button></div>
-      <div className="sheet-body">{children}</div>
+      <div ref={handle} className="sheet-handle">
+        <div className="sheet-grip" aria-hidden />
+        <div className="sheet-head"><h2 id={id}>{title}</h2>
+          <button type="button" className="icon-btn" onClick={close} aria-label="Close"><AppIcon name="close" size={18} /></button></div>
+      </div>
+      <div ref={body} className="sheet-body">{children}</div>
     </div>
   </div></Overlay>;
 }

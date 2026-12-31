@@ -135,7 +135,10 @@ function ProofCard({ leagueId, item, urls, onAction, pending }: { leagueId: stri
         {item.proofs.map((p) => (
           <figure key={p.path}>
             {p.round === 2 && <figcaption className="mb-1 text-xs font-semibold text-ink">Appeal proof</figcaption>}
-            {urls[p.path] ? (
+            {urls[p.path] && p.kind === "video" ? (
+              <video src={urls[p.path]} controls muted playsInline preload="none" poster={p.thumb ? urls[p.thumb] : undefined}
+                aria-label={`${item.display_name}'s proof for ${item.habit_label}`} className="max-h-96 w-full rounded-lg bg-stone-100" />
+            ) : urls[p.path] ? (
               // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL
               <img
                 src={urls[p.path]}

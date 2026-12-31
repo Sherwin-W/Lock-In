@@ -59,7 +59,7 @@ type LocalRow = Record<string, string | null>;
 const TABLES = new Set(["leagues", "profiles", "league_invites"]);
 /** Local stand-ins for each bucket's limits and allowed types (see the migrations). */
 const BUCKETS: Record<string, { url: string; maxBytes: number; types: Record<string, string> }> = {
-  proofs: { url: "/api/local/proof", maxBytes: 3 * 1024 * 1024, types: { jpg: "image/jpeg" } },
+  proofs: { url: "/api/local/proof", maxBytes: 5 * 1024 * 1024, types: { jpg: "image/jpeg", mp4: "video/mp4" } },
   avatars: { url: "/api/local/avatar", maxBytes: 512 * 1024, types: { jpg: "image/jpeg", webp: "image/webp" } },
 };
 type Run = <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
@@ -177,6 +177,7 @@ const procedures: Record<string, { args: string[]; rows?: boolean }> = {
   send_message: { args: ["p_conversation_id", "p_body"] },
   delete_message: { args: ["p_message_id"] },
   mark_chat_read: { args: ["p_conversation_id"] },
+  mark_chat_read_to: { args: ["p_conversation_id", "p_message_id"] },
   my_chats: { args: [] },
   block_user: { args: ["p_user_id", "p_block"] },
   report_message: { args: ["p_message_id", "p_reason"] },
@@ -192,6 +193,9 @@ const procedures: Record<string, { args: string[]; rows?: boolean }> = {
 
   submit_checkin: { args: ["p_league_id", "p_habit_id", "p_photo_path", "p_photo_hash", "p_taken_local", "p_taken_offset_min"] },
   submit_checkin_snapshot: { args: ["p_league_id", "p_habit_id", "p_photo_path", "p_photo_hash", "p_taken_local", "p_taken_offset_min"] },
+  submit_media_checkin_snapshot: { args: ["p_league_id", "p_habit_id", "p_media", "p_taken_local", "p_taken_offset_min"] },
+  abandoned_proofs: { args: ["p_league_id"] },
+  league_wins: { args: ["p_league_id", "p_user_id", "p_before", "p_before_id", "p_limit"] },
   undo_checkin: { args: ["p_league_id", "p_habit_id", "p_date"] },
   undo_checkin_snapshot: { args: ["p_league_id", "p_habit_id", "p_date"] },
   league_feed: { args: ["p_league_id"] },
@@ -299,10 +303,20 @@ export async function localClient(db: PGlite, store: CookieStore) {
               if (options.upsert || options.contentType !== typeOf(path) || file.type !== options.contentType
                   || !file.size || file.size > rules.maxBytes) throw new Error("invalid_photo");
               const bytes = new Uint8Array(await file.arrayBuffer());
-              if (`image/${sniffImage(bytes)}` !== file.type) throw new Error("invalid_photo");
+              const real = String.fromCharCode(...bytes.subarray(4, 8)) === "ftyp" && file.type === "video/mp4" ? "video/mp4" : `image/${sniffImage(bytes)}`;
+              if (real !== file.type) throw new Error("invalid_photo");
               await run(tx => tx.query("insert into storage.objects(bucket_id,name,local_bytes) values ($1,$2,$3)", [bucket,path,bytes]));
               return { path };
             });
+          },
+          // Locally the address is a route that checks your session again; storage's
+          // own rules are asked first, as Supabase does.
+          async createSignedUploadUrl(path: string) {
+            return result(() => run(async (tx) => {
+              const ok = bucket === "proofs" && (await tx.query<{ ok: boolean }>("select public.proof_can_upload($1) as ok", [path])).rows[0].ok;
+              if (!ok) throw new Error("not_allowed");
+              return { path, token: "local", signedUrl: `/api/local/upload?path=${encodeURIComponent(path)}` };
+            }));
           },
           async remove(paths: string[]) {
             return result(() => run(async tx => (await tx.query<{ name: string }>(

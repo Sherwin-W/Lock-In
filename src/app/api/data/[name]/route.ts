@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getActivity, getCalendar, getMemberStats, getMyFriends, getMyStats, getWeekRecap, markActivitySeen } from "@/features/app/actions";
 import { fetchMessages, getChats, markChatRead } from "@/features/messages/actions";
+import { getMedia, getWins } from "@/features/media/wins-actions";
 import { getLeagueSnapshot } from "@/features/progression/actions";
 import { friendlyError, type ActionResult } from "@/lib/result";
 import { getUser } from "@/lib/supabase/server";
@@ -20,12 +21,14 @@ const READS: Record<string, Handler> = {
   calendar: (q) => getCalendar(q("league"), q("month")),
   recap: (q) => getWeekRecap(q("league")),
   chats: () => getChats(),
+  wins: (q) => getWins(q("league"), q("member"), q("before"), q("id")),
+  media: (q) => getMedia(q("paths")),
   messages: (q) => fetchMessages(q("chat"), q("before") || undefined),
 };
 /** "I've seen this" markers. JSON only, which other sites can't send with your session. */
 const MARKS: Record<string, Handler> = {
   "activity-seen": () => markActivitySeen(),
-  "chat-read": (q) => markChatRead(q("chat")),
+  "chat-read": (q) => markChatRead(q("chat"), q("message")),
 };
 
 const reply = (body: ActionResult<unknown>, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });

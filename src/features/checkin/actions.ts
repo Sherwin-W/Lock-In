@@ -3,38 +3,44 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyError, type ActionResult } from "@/lib/result";
-import { removeProofs, uploadProof, UUID } from "@/lib/proofs";
+import { dropUpload, openUpload, readClaims, readUpload, removeProofs, UUID, type UploadSlot } from "@/lib/proofs";
 import { withProofUrls, type LeagueSnapshot } from "@/lib/league-snapshot";
 
+/** Step 1 of a check-in: where to send the files. They go straight to storage, not through this server. */
+export async function startCheckin(leagueId: string, kind: "photo" | "video"): Promise<ActionResult<{ file: UploadSlot; thumb: UploadSlot }>> {
+  const slots = await openUpload(await createClient(), leagueId, kind === "video" ? "video" : "photo");
+  return slots.ok ? { ok: true, data: { file: slots.file, thumb: slots.thumb } } : { ok: false, error: friendlyError(slots.error) };
+}
+
 /**
- * Contract: submit_checkin_snapshot(p_league_id, p_habit_id, p_photo_path, p_photo_hash,
- * p_taken_local, p_taken_offset_min) -> LeagueSnapshot.
- * The photo is uploaded first; the database decides which day it counts for.
+ * Step 2, once both files arrived. Reads what the files really are, then
+ * Contract: submit_media_checkin_snapshot(p_league_id, p_habit_id, p_media, p_taken_local, p_taken_offset_min) -> LeagueSnapshot.
+ * The database decides which day it counts for. Files of a refused check-in are removed.
  */
-export async function submitCheckin(form: FormData): Promise<ActionResult<LeagueSnapshot>> {
-  const leagueId = String(form.get("league_id") ?? "");
-  const habitId = String(form.get("habit_id") ?? "");
+export async function finishCheckin(leagueId: string, habitId: string, path: string,
+  claims: { hash: string; takenLocal: string | null; offsetMin: number | null }): Promise<ActionResult<LeagueSnapshot>> {
   if (!UUID.test(habitId)) return { ok: false, error: friendlyError("invalid_habit") };
-
   const supabase = await createClient();
-  const up = await uploadProof(supabase, leagueId, form);
-  if (!up.ok) return { ok: false, error: friendlyError(up.error) };
+  const refuse = async (code: string) => { await dropUpload(supabase, path); return { ok: false as const, error: friendlyError(code) }; };
+  const said = readClaims(claims);
+  if (!said) return refuse("invalid_photo");
+  const upload = await readUpload(supabase, leagueId, path);
+  if (!upload.ok) return refuse(upload.error);
 
-  const { data, error } = await supabase.rpc("submit_checkin_snapshot", {
-    p_league_id: leagueId,
-    p_habit_id: habitId,
-    p_photo_path: up.proof.path,
-    p_photo_hash: up.proof.hash,
-    p_taken_local: up.proof.takenLocal,
-    p_taken_offset_min: up.proof.offsetMin,
+  const { data, error } = await supabase.rpc("submit_media_checkin_snapshot", {
+    p_league_id: leagueId, p_habit_id: habitId,
+    p_media: { path: upload.path, thumb: upload.thumb, hash: said.hash, ...upload.media },
+    p_taken_local: said.takenLocal, p_taken_offset_min: said.offsetMin,
   });
-  if (error) {
-    await removeProofs(supabase, [up.proof.path]);
-    return { ok: false, error: friendlyError(error.message) };
-  }
+  if (error) return refuse(error.message);
   revalidatePath("/");
   revalidatePath(`/league/${leagueId}`);
   return { ok: true, data: await withProofUrls(supabase, data) };
+}
+
+/** The check-in was cancelled, or its upload failed: remove whatever arrived. */
+export async function abandonCheckin(path: string): Promise<void> {
+  await dropUpload(await createClient(), path);
 }
 
 /**

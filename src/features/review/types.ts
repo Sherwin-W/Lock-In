@@ -15,7 +15,12 @@ export type FeedRound = {
   can_vote: boolean;
 };
 
-export type FeedProof = { path: string; round: 1 | 2; taken_at: string; note: string | null };
+export type FeedProof = {
+  path: string; round: 1 | 2; taken_at: string; note: string | null;
+  kind: "photo" | "video";
+  /** Small square picture (a video's poster). Null for check-ins from before thumbnails. */
+  thumb: string | null; duration_ms: number | null; width: number | null; height: number | null;
+};
 
 /** Shape of each item returned by league_feed() (last 7 league days, newest first). */
 /** Thumbs from league members: a signal only, it doesn't change points. mine: 1, -1 or null. */

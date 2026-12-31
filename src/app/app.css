@@ -627,3 +627,5 @@ button.bubble:disabled { cursor: default; }
 .bank-item[aria-pressed="true"] .bank-pillar { color: var(--cat-deep); }
 .bank-skel { display: block; height: 46px; border-radius: 14px; }
 .bank-open { display: inline-flex; align-items: center; gap: 6px; }
+/* Long one-line task subtitles (e.g. "Done · tap to see or add a caption") must truncate, not widen the list. */
+.task-list > li { min-width: 0; }

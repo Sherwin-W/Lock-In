@@ -18,7 +18,7 @@ function Rows({ count, face = 42, round = true, height = 58 }: { count: number; 
 
 /** The gallery's own placeholder, also used while its first photos load. */
 export function WinsSkeleton({ tiles = 9 }: { tiles?: number }) {
-  return <div className="wins-grid" aria-hidden>{Array.from({ length: tiles }, (_, i) => <div key={i} className="win-tile skeleton" style={{ borderRadius: 0 }} />)}</div>;
+  return <div className="wins-grid" aria-hidden>{Array.from({ length: tiles }, (_, i) => <div key={i} className="win-blank skeleton" />)}</div>;
 }
 
 const SHAPES: Record<TabId, () => React.ReactNode> = {

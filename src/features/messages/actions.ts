@@ -50,9 +50,10 @@ export async function deleteMessage(messageId: string): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
-export async function markChatRead(conversationId: string): Promise<ActionResult> {
+/** Contract: mark_chat_read_to(conversation, message). Newer messages stay unread. */
+export async function markChatRead(conversationId: string, messageId: string): Promise<ActionResult> {
   const client = await createClient();
-  const { error } = await client.rpc("mark_chat_read", { p_conversation_id: conversationId });
+  const { error } = await client.rpc("mark_chat_read_to", { p_conversation_id: conversationId, p_message_id: messageId });
   if (error) return { ok: false, error: friendlyError(error.message) };
   return { ok: true, data: undefined };
 }

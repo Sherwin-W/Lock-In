@@ -1,60 +1,52 @@
 "use client";
 
 import { BusyButton } from "@/components/BusyButton";
-import { useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { LinkBusy } from "@/components/LinkBusy";
+import { LinkBusy, useNavigationBusy } from "@/components/LinkBusy";
 import { useRouter } from "next/navigation";
 import { RankCrest } from "@/components/RankCrest";
 import { Avatar } from "@/features/avatar/Avatar";
-import { sendCheer } from "@/features/progression/social-actions";
-import type { SocialAction } from "@/features/progression/PlanCard";
+import { AvatarButton } from "@/features/avatar/AvatarViewer";
 import { LP_PER_CHECKIN, RANKS, rankProgress } from "@/features/progression/ranks";
 import type { WeekState } from "@/features/progression/types";
-import type { FeedItem } from "@/features/review/types";
-import { formatWeekRange } from "@/features/leaderboard/format";
-import { AppIcon, Segmented, Sheet, useNow } from "../ui";
-import type { ChatMessage } from "../friends/ChatThread";
-import type { ChatSummary, ChatTarget } from "@/features/messages/types";
+import { AppIcon, Segmented, Sheet, UnreadBadge, useNow } from "../ui";
 import { deleteLeague, leaveLeague, removeMember, transferLeague } from "../actions";
 import { EditLeague } from "./EditLeague";
 import type { DayHabit } from "@/features/checkin/types";
-import { MemberHexagonSheet } from "../stats/MemberHexagon";
-import { WinsWall, type EmojiFn, type ReactFn } from "../wins/WinsWall";
+import type { EmojiFn, ReactFn } from "../wins/reactions";
+import type { Wins } from "../wins/useWins";
+import { WinsGallery } from "../wins/WinsGallery";
 import type { LeagueSummary } from "../types";
+import { MembersSection } from "./Overview";
 
-export type LeagueView = "members" | "wins" | "chat" | "ranks";
+export type LeagueView = "overview" | "ranks";
+/** Where to land inside League. Old links still say "wins". */
+export type LeagueSpot = "wins" | undefined;
 type Member = WeekState["members"][number];
 
-export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week, feed, urls, today, leagues, invite, socialPending, onSocial,
-  onReact, onEmoji, pendingReact, habits, chat, onOpenChat, initialView = "members" }: {
+export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week, leagues, invite,
+  onReact, onEmoji, pendingReact, habits, unread, onChat, wins, spot }: {
   leagueId: string; leagueName: string; timeZone: string; createdBy: string; me: { id: string; name: string };
-  week: WeekState; feed: FeedItem[]; urls: Record<string, string>; today: string; leagues: LeagueSummary[]; invite: React.ReactNode;
-  socialPending: boolean; onSocial: SocialAction;
+  week: WeekState; leagues: LeagueSummary[]; invite: React.ReactNode;
   onReact: ReactFn; onEmoji: EmojiFn; pendingReact: string | null; habits: DayHabit[];
-  chat: ChatSummary | null; onOpenChat: (t: ChatTarget) => void; initialView?: LeagueView;
+  /** Messages in this league's chat you haven't seen. */
+  unread: number; onChat: () => void; wins: Wins; spot?: LeagueSpot;
 }) {
-  const [view, setView] = useState<LeagueView>(initialView);
+  const [view, setView] = useState<LeagueView>("overview");
   const [sheet, setSheet] = useState<"menu" | "invite" | "manage" | "leave" | null>(null);
-  const [removing, setRemoving] = useState<Member | null>(null);
-  const [hexFor, setHexFor] = useState<{ user_id: string; display_name: string } | null>(null);
   const isHost = createdBy === me.id;
-  const [member, setMember] = useState<Member | null>(null);
   const now = useNow();
   const members = [...week.members].sort((a, b) => b.points - a.points);
+  const people = [...members.filter((m) => m.is_me), ...members.filter((m) => !m.is_me)];
   const leagueLp = members.reduce((n, m) => n + m.points * LP_PER_CHECKIN, 0);
   const crest = Math.round(members.reduce((n, m) => n + rankProgress(m.points, week.habit_count).index, 0) / Math.max(1, members.length));
   const shared = week.days.filter((d) => d.participants >= 2).length;
   const doneToday = members.filter((m) => m.today_points > 0).length;
   const msLeft = now === null ? null : Date.parse(week.resets_at) - now;
   const resetIn = msLeft === null ? "" : msLeft > 86_400_000 ? `${Math.floor(msLeft / 86_400_000)}d ${Math.floor((msLeft % 86_400_000) / 3_600_000)}h` : `${Math.max(0, Math.floor(msLeft / 3_600_000))}h`;
-
-  // Real check-ins appear in the group chat, like clan activity.
-  const activity: ChatMessage[] = feed.slice(0, 30).map((f) => ({
-    id: `act-${f.checkin_id}`, from: "system", kind: "system", at: Date.parse(f.created_at),
-    text: `${f.is_me ? "You" : f.display_name} checked in: ${f.habit_label}`,
-    who: { id: f.user_id, name: f.display_name },
-  }));
+  // Sent here to look at the wins (a reaction, an old link): start there.
+  useEffect(() => { if (spot === "wins") document.getElementById("wins")?.scrollIntoView({ block: "start" }); }, [spot]);
 
   return <div className="tab-page">
     <section className="clan-card">
@@ -72,42 +64,19 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
         <span className="progress thin"><span style={{ width: `${Math.min(100, (shared / 3) * 100)}%` }} /></span>
         <span suppressHydrationWarning>{resetIn && `Resets in ${resetIn}`}</span>
       </div>
-      {createdBy === me.id && <button type="button" className="btn-solid mt-3" onClick={() => setSheet("invite")}><AppIcon name="plus" size={16} />Invite</button>}
+      <div className="clan-actions">
+        <button type="button" className="clan-chat" onClick={onChat} aria-label={unread ? `Chat, ${unread} unread` : "Chat"}>
+          <AppIcon name="chat" size={18} />Chat<UnreadBadge count={unread} /></button>
+        {isHost && <button type="button" className="btn-solid" onClick={() => setSheet("invite")}><AppIcon name="plus" size={16} />Invite</button>}
+      </div>
     </section>
 
-    <Segmented label="League view" value={view} onChange={setView}
-      options={[{ id: "members", label: "Members" }, { id: "wins", label: "Wins" }, { id: "chat", label: "Chat", badge: chat?.unread || undefined }, { id: "ranks", label: "Ranks" }]} />
+    <Segmented label="League view" value={view} onChange={setView} options={[{ id: "overview", label: "Overview" }, { id: "ranks", label: "Ranks" }]} />
 
-    {view === "wins" && <WinsWall items={feed} urls={urls} today={today} onReact={onReact} onEmoji={onEmoji} pendingReact={pendingReact} />}
-
-    {view === "members" && <section className="panel">
-      <div className="panel-row"><h2 className="panel-title">This week</h2><span className="tab-kicker">{formatWeekRange(week.week_start, week.week_end)}</span></div>
-      <ol className="member-list">{members.map((m, i) => {
-        const r = rankProgress(m.points, week.habit_count);
-        return <li key={m.user_id}><button type="button" className={`member ${m.is_me ? "me" : ""}`} onClick={() => setMember(m)}>
-          <span className="member-pos">{i + 1}</span>
-          <Avatar name={m.display_name} seed={m.user_id} size={42} badge={<RankCrest level={r.index} size={22} />} />
-          <span className="min-w-0 flex-1 text-left">
-            <strong className="truncate block">{m.display_name}{m.is_me && <span className="you"> you</span>}</strong>
-            <small>{m.user_id === createdBy ? "Leader" : "Member"} · {m.today_points}/{week.habit_count} today</small>
-          </span>
-          <span className="member-lp"><b>{r.lp}</b><small>LP</small></span>
-        </button></li>;
-      })}</ol>
-    </section>}
-
-    {view === "chat" && <section className="panel">
-      <button type="button" className="chat-preview" onClick={() => onOpenChat({ kind: "league", leagueId })}
-        aria-label={`${leagueName}: open the group chat${chat?.unread ? `, ${chat.unread} unread` : ""}`}>
-        <span className="group-badge"><AppIcon name="league" size={22} /></span>
-        <span className="min-w-0 flex-1 text-left"><strong>{leagueName} chat</strong>
-          <small className="truncate block">{chat?.last && !chat.last.deleted && !chat.last.hidden
-            ? `${chat.last.mine ? "You" : chat.last.sender_name}: ${chat.last.body}`
-            : `${members.length} members · open the group chat`}</small></span>
-        {chat?.unread ? <span className="chat-unread" aria-label={`${chat.unread} unread`}>{chat.unread}</span> : <AppIcon name="chevron" size={18} />}
-      </button>
-      <ul className="activity">{activity.slice(0, 6).map((a) => <li key={a.id}>{a.who && <Avatar name={a.who.name} seed={a.who.id} size={24} />}{a.text}</li>)}</ul>
-    </section>}
+    {view === "overview" && <>
+      <MembersSection week={week} leaderId={createdBy} />
+      <WinsGallery people={people} wins={wins} onReact={onReact} onEmoji={onEmoji} pendingReact={pendingReact} />
+    </>}
 
     {view === "ranks" && <section className="panel">
       <h2 className="panel-title">Crest ladder</h2>
@@ -117,19 +86,12 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
         return <li key={i} className={here.length ? "lit" : ""}>
           <RankCrest level={i} size={44} />
           <span className="min-w-0 flex-1"><strong>{RANKS[i].name}</strong><small>{RANKS[i].days * week.habit_count * LP_PER_CHECKIN} LP</small></span>
-          <span className="ladder-who">{here.map((m) => <Avatar key={m.user_id} name={m.display_name} seed={m.user_id} size={28} />)}</span>
+          <span className="ladder-who">{here.map((m) => <AvatarButton key={m.user_id} name={m.display_name} seed={m.user_id} size={30} />)}</span>
         </li>;
       })}</ol>
     </section>}
 
 
-    <Sheet open={!!member} onClose={() => setMember(null)} title={member?.display_name ?? ""}>
-      {member && <MemberSheet member={member} week={week} leader={member.user_id === createdBy} pending={socialPending}
-        onRemove={isHost && !member.is_me ? () => { setRemoving(member); setMember(null); } : undefined}
-        onCheer={() => onSocial("cheer", () => sendCheer(leagueId, member.user_id))}
-        onMessage={() => { onOpenChat({ kind: "dm", userId: member.user_id }); setMember(null); }}
-        onHexagon={() => { setHexFor({ user_id: member.user_id, display_name: member.display_name }); setMember(null); }} />}
-    </Sheet>
     <Sheet open={sheet === "invite"} onClose={() => setSheet(null)} title="Invite friends">{invite}</Sheet>
     <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} title="Leagues">
       {isHost && <button type="button" className="setting-row mb-2" onClick={() => setSheet("manage")}>
@@ -149,40 +111,13 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
     <Sheet open={sheet === "leave"} onClose={() => setSheet(null)} title={`Leave ${leagueName}?`}>
       <LeaveLeague leagueId={leagueId} leagueName={leagueName} onCancel={() => setSheet(null)} />
     </Sheet>
-    <Sheet open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing?.display_name ?? ""}?`}>
-      {removing && <RemoveMember leagueId={leagueId} member={removing} onDone={() => setRemoving(null)} />}
-    </Sheet>
-    <MemberHexagonSheet leagueId={leagueId} member={hexFor} onClose={() => setHexFor(null)} />
-  </div>;
-}
-
-function MemberSheet({ member, week, leader, pending, onCheer, onMessage, onHexagon, onRemove }: {
-  member: Member; week: WeekState; leader: boolean; pending: boolean; onCheer: () => void; onMessage: () => void; onHexagon: () => void;
-  onRemove?: () => void;
-}) {
-  const r = rankProgress(member.points, week.habit_count);
-  const sent = week.social?.sent.includes(member.user_id);
-  return <div className="friend-profile">
-    <Avatar name={member.display_name} seed={member.user_id} size={90} badge={<RankCrest level={r.index} size={40} />} />
-    <p className="small muted-2">{r.rank.name}{leader ? " · Leader" : ""}</p>
-    <div className="tile-grid three">
-      <div className="tile"><span className="tile-label">LP</span><strong className="tile-value">{r.lp}</strong></div>
-      <div className="tile"><span className="tile-label">Today</span><strong className="tile-value">{member.today_points}/{week.habit_count}</strong></div>
-      <div className="tile"><span className="tile-label">Active days</span><strong className="tile-value">{member.active_days}</strong></div>
-    </div>
-    <div className="flex flex-wrap gap-2 justify-center">
-      <button type="button" className="pill-btn" onClick={onHexagon}><AppIcon name="stats" size={16} />View hexagon</button>
-      {!member.is_me && <>
-        <button type="button" className={`pill-btn ${sent ? "on" : ""}`} disabled={sent || pending} onClick={onCheer}><AppIcon name="hand" size={16} />{sent ? "High-five sent" : "High-five"}</button>
-        <button type="button" className="pill-btn accent" onClick={onMessage}><AppIcon name="friends" size={16} />Message</button>
-      </>}
-    </div>
-    {onRemove && <button type="button" className="text-btn danger-text mt-4" onClick={onRemove}><AppIcon name="userMinus" size={16} /> Remove from league</button>}
   </div>;
 }
 
 function LeagueMenu({ current, leagues }: { current: string; leagues: LeagueSummary[] }) {
   const router = useRouter();
+  const [joining, startJoin] = useTransition();
+  useNavigationBusy(joining);
   const [link, setLink] = useState("");
   const [error, setError] = useState<string | null>(null);
   return <div className="league-menu">
@@ -198,10 +133,10 @@ function LeagueMenu({ current, leagues }: { current: string; leagues: LeagueSumm
       e.preventDefault();
       const token = link.trim().match(/invite\/([A-Za-z0-9_-]+)/)?.[1] ?? (/^[A-Za-z0-9_-]{20,}$/.test(link.trim()) ? link.trim() : null);
       if (!token) return setError("Paste the whole invite link your friend sent.");
-      router.push(`/invite/${token}`);
+      startJoin(() => router.push(`/invite/${token}`));
     }}>
       <input className="search" value={link} onChange={(e) => { setLink(e.target.value); setError(null); }} placeholder="https://…/invite/…" aria-label="Invite link" />
-      <button type="submit" className="pill-btn accent">Join</button>
+      <BusyButton busy={joining} label="Joining…" type="submit" className="pill-btn accent" disabled={joining}>Join</BusyButton>
     </form>
     {error && <p role="alert" className="small text-red-600 mt-2">{error}</p>}
     <Link href="/#create-league" className="btn-ghost mt-4"><AppIcon name="plus" size={16} />Start a new league</Link>
@@ -300,7 +235,7 @@ function LeaveLeague({ leagueId, leagueName, onCancel }: { leagueId: string; lea
 }
 
 /** Host removes a member. The invite link is renewed so the old one stops working. */
-function RemoveMember({ leagueId, member, onDone }: { leagueId: string; member: Member; onDone: () => void }) {
+export function RemoveMember({ leagueId, member, onDone }: { leagueId: string; member: { user_id: string; display_name: string }; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function remove() {

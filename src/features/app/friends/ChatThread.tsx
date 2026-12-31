@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Avatar } from "@/features/avatar/Avatar";
+import { AvatarButton } from "@/features/avatar/AvatarViewer";
+import { useOpenProfile } from "../members/open-profile";
 import { blockUser, deleteMessage, openChat, reportMessage, sendMessage } from "@/features/messages/actions";
 import { fetchMessages, markChatRead, useNewest } from "../data";
 import type { ChatSummary, ChatTarget, Message } from "@/features/messages/types";
@@ -34,6 +35,7 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
   // Known from the chat list when it exists already, so messages load right away.
   const [convId, setConvId] = useState<string | null>(summary?.conversation_id ?? null);
   const newest = useNewest();
+  const openProfile = useOpenProfile();
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -44,7 +46,6 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
   const [menu, setMenu] = useState(false);
   const [blocked, setBlocked] = useState(!!summary?.blocked);
   const [notice, setNotice] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const first = useRef(false);
   const body = useRef<HTMLDivElement>(null);
@@ -73,9 +74,8 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
       if (!first.current) { first.current = true; setHasMore(r.data.has_more); }
       setMessages((m) => merge(m, r.data.messages));
       setError(null);
-      void markChatRead(convId).then(onChanged).catch(() => {});
     } catch { /* offline: try again on the next ping */ } finally { setLoaded(true); }
-  }, [convId, onChanged, newest]);
+  }, [convId, newest]);
   useEffect(() => { void refresh(); }, [refresh]);
   useChatLive(convId, refresh, localDemo);
 
@@ -85,6 +85,27 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
     if (!r) { setError("Couldn't connect. Please try again."); return; }
     if (r.ok) { setMessages((m) => merge(m, r.data.messages)); setHasMore(r.data.has_more); atBottom.current = false; }
   }
+
+  // Read means seen: the newest message has to be on screen, in a chat that is
+  // actually in front. Reading further up leaves newer ones unread.
+  const lastId = messages.findLast((m) => !m.pending)?.id ?? null;
+  const readTo = useRef<string | null>(null);
+  const [below, setBelow] = useState(false);
+  const seen = useCallback(() => {
+    if (!convId || !lastId) return;
+    if (!atBottom.current || document.visibilityState !== "visible") { if (readTo.current && readTo.current !== lastId) setBelow(true); return; }
+    setBelow(false);
+    if (readTo.current === lastId) return;
+    const before = readTo.current;
+    readTo.current = lastId;
+    void markChatRead(convId, lastId).then((r) => { if (r.ok) onChanged(); else if (readTo.current === lastId) readTo.current = before; })
+      .catch(() => { if (readTo.current === lastId) readTo.current = before; });
+  }, [convId, lastId, onChanged]);
+  useEffect(() => {
+    document.addEventListener("visibilitychange", seen);
+    window.addEventListener("focus", seen);
+    return () => { document.removeEventListener("visibilitychange", seen); window.removeEventListener("focus", seen); };
+  }, [seen]);
 
   type Row = { at: number; sys?: ChatMessage; msg?: Message; hiddenCount?: number; key?: string };
   const sorted: Row[] = [...extra.map((e) => ({ at: e.at, sys: e })), ...messages.map((m) => ({ at: Date.parse(m.created_at), msg: m }))]
@@ -98,12 +119,20 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
     } else rows.push(r);
     return rows;
   }, []);
-  useEffect(() => { if (atBottom.current) end.current?.scrollIntoView({ block: "end" }); }, [all.length]);
+  useEffect(() => { if (atBottom.current && body.current) body.current.scrollTop = body.current.scrollHeight; seen(); }, [all.length, seen]);
+  // The keyboard makes the chat shorter: stay with the newest message.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !picked && !reporting && !menu) onClose(); };
+    const el = body.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => { if (atBottom.current) el.scrollTop = el.scrollHeight; });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".sheet-backdrop")) onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, picked, reporting, menu]);
+  }, [onClose]);
 
   async function send(text: string) {
     const t = text.trim();
@@ -151,13 +180,15 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
   return <Overlay><div className="chat-screen" role="dialog" aria-modal="true" aria-label={`Chat with ${title}`}>
     <header className="chat-head">
       <button type="button" className="icon-btn" onClick={onClose} aria-label="Back"><AppIcon name="back" /></button>
-      {group ? <span className="group-badge small"><AppIcon name="league" size={18} /></span> : <Avatar name={title} seed={seed} size={38} />}
-      <div className="min-w-0 flex-1"><strong className="truncate block">{title}</strong><small className="muted-2 truncate block">{subtitle}</small></div>
+      {group ? <span className="group-badge small"><AppIcon name="league" size={18} /></span> : <AvatarButton name={title} seed={seed} size={38} />}
+      {!group && otherId && openProfile
+        ? <button type="button" className="chat-who" onClick={() => openProfile(otherId, title)} aria-label={`${title}, profile`}><strong className="truncate block">{title}</strong><small className="muted-2 truncate block">{subtitle}</small></button>
+        : <div className="min-w-0 flex-1"><strong className="truncate block">{title}</strong><small className="muted-2 truncate block">{subtitle}</small></div>}
       {action}
       {!group && otherId && <button type="button" className="icon-btn" aria-label="Chat options" onClick={() => setMenu(true)}><AppIcon name="more" /></button>}
     </header>
     <div className="chat-body" ref={body} onScroll={(e) => {
-      const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (atBottom.current) seen();
     }}>
       {hasMore && <button type="button" className="text-btn chat-older" onClick={loadOlder}>Load earlier messages</button>}
       {!loaded && <div className="chat-loading" role="status" aria-label="Loading chat">{[0, 1, 2].map((i) =>
@@ -168,11 +199,11 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
           {row.hiddenCount === 1 ? "Message" : `${row.hiddenCount} messages`} from someone you blocked</p>;
         if (row.sys) {
           const m = row.sys;
-          return <p key={m.id} className="chat-system">{m.who && <Avatar name={m.who.name} seed={m.who.id} size={22} />}{m.text}</p>;
+          return <p key={m.id} className="chat-system">{m.who && <AvatarButton name={m.who.name} seed={m.who.id} size={22} />}{m.text}</p>;
         }
         const m = row.msg!;
         return <div key={m.id} className={`bubble-row ${m.mine ? "mine" : ""} ${m.pending ? "pending" : ""}`}>
-          {!m.mine && group && <span className="bubble-name"><Avatar name={m.sender_name} seed={m.sender_id} size={20} />{m.sender_name}</span>}
+          {!m.mine && group && <span className="bubble-name"><AvatarButton name={m.sender_name} seed={m.sender_id} size={20} />{m.sender_name}</span>}
           {m.deleted
             ? <p className="bubble deleted"><AppIcon name="trash" size={13} /> Message deleted</p>
             : <button type="button" className="bubble" disabled={m.pending} onClick={() => setPicked(m)}
@@ -182,8 +213,8 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
       })}
       {error && <p className="chat-error" role="alert">{error}</p>}
       {notice && <p className="chat-system" role="status">{notice}</p>}
-      <div ref={end} />
     </div>
+    {below && <button type="button" className="chat-new" onClick={() => { atBottom.current = true; body.current?.scrollTo({ top: body.current.scrollHeight, behavior: "smooth" }); }}><AppIcon name="down" size={15} />New messages</button>}
     {why ? <p className="chat-closed">{why}</p> : <>
       <div className="quick-replies" aria-label="Quick replies">
         {["Let's go 💪", "Proud of you!", "Gym later?", "🔥🔥🔥"].map((q) => <button type="button" key={q} disabled={!convId} onClick={() => send(q)}>{q}</button>)}

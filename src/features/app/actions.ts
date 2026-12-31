@@ -165,8 +165,10 @@ export async function getCalendar(leagueId: string, month: string): Promise<Acti
   const { data, error } = await client.rpc("my_calendar", { p_league_id: leagueId, p_month: month });
   if (error) return { ok: false, error: friendlyError(error.message) };
   const cal = data as CalendarMonth;
-  const urls = await signProofUrls(client, cal.checkins.flatMap((c) => c.path ? [c.path] : []));
-  return { ok: true, data: { ...cal, checkins: cal.checkins.map((c) => ({ ...c, url: c.path ? urls[c.path] : undefined })) } };
+  /** The picture for a small square: never a whole video. */
+  const small = (c: CalendarMonth["checkins"][number]) => c.thumb ?? (c.kind === "video" ? null : c.path);
+  const urls = await signProofUrls(client, cal.checkins.map(small));
+  return { ok: true, data: { ...cal, checkins: cal.checkins.map((c) => ({ ...c, url: urls[small(c) ?? ""] })) } };
 }
 
 /** Contract: my_week_recap(p_league_id) -> WeekRecap. */

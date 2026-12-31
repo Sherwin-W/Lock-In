@@ -49,6 +49,13 @@ const PATHS = {
   userMinus: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9v-1a6 6 0 0 1 12 0v1M16 11h6",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   flag: "M5 21V4h11l-1.5 4L16 12H5",
+  chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12ZM9 12h.01M13 12h.01M17 12h.01",
+  video: "M3 7h12v10H3zM15 11l6-3.5v9L15 13",
+  play: "M8 5l11 7-11 7V5Z",
+  pause: "M7 5h3v14H7zM14 5h3v14h-3z",
+  sound: "M4 9v6h4l5 4V5L8 9H4ZM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11",
+  mute: "M4 9v6h4l5 4V5L8 9H4ZM17 9.5l5 5M22 9.5l-5 5",
+  down: "M12 5v14M6 13l6 6 6-6",
   block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM5.6 5.6l12.8 12.8",
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -120,6 +127,11 @@ export function useGrowIn<T extends HTMLElement>() {
     return () => watch.disconnect();
   }, []);
   return { ref, grow: seen ? "grow in" : "grow" };
+}
+
+/** Red unread count for the corner of a button that already says the number aloud. */
+export function UnreadBadge({ count }: { count: number }) {
+  return count > 0 ? <span className="unread-badge" aria-hidden>{count > 99 ? "99+" : count}</span> : null;
 }
 
 /* Segmented sub-tabs ------------------------------------------------------- */

@@ -45,7 +45,7 @@ export type Activity = { seen_at: string | null; unread: number; items: Activity
 /** my_calendar(): one month of your days in a league. url is added by the server. */
 export type CalendarMonth = {
   month: string; today: string; first_day: string | null; rest_days: string[];
-  checkins: { checkin_id: string; date: string; habit_label: string; caption: string | null; counts: boolean; path: string | null; url?: string }[];
+  checkins: { checkin_id: string; date: string; habit_label: string; caption: string | null; counts: boolean; path: string | null; thumb: string | null; kind: "photo" | "video" | null; url?: string }[];
 };
 
 /** my_week_recap(): last Monday–Sunday. */

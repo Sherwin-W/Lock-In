@@ -42,7 +42,7 @@ export function RestDayCard({ restToday, restLeft, anyDone, busy, onRest }: {
 }
 
 const TIPS = [
-  { icon: "camera", title: "Check in with a photo", text: "Tap a habit below and add a photo. Each one is 20 LP, and your league sees it under League → Wins." },
+  { icon: "camera", title: "Check in with a photo or video", text: "Tap a habit below and add a photo or a short video. Each one is 20 LP, and your league sees it on the League page." },
   { icon: "league", title: "Lock in together", text: "Your league's rank, chat and everyone's photos are in League. Give friends a 👍 or an emoji when they show up." },
   { icon: "stats", title: "Grow your hexagon", text: "Stats shows six pillars that grow as you check in. Tap a pillar's name to see what counts." },
 ] as const;

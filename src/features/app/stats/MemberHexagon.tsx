@@ -19,7 +19,8 @@ export function useMemberStats(leagueId: string, userId: string | null): MemberS
     getMemberStats(leagueId, userId)
       .then((r) => { if (live) setState(r.ok ? { id: userId, stats: r.data } : { id: userId, error: r.error }); })
       .catch(() => { if (live) setState({ id: userId, error: "Couldn't load right now." }); });
-    return () => { live = false; };
+    // Forget it on closing: they may make it private before it is opened again.
+    return () => { live = false; setState(null); };
   }, [leagueId, userId]);
   return state && state.id === userId ? state : null;
 }

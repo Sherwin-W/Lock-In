@@ -116,7 +116,9 @@ test("two friends: check-ins, thumbs, hexagons and privacy, chat, profile, host 
 
     // Alice makes her hexagon private in Profile; Bob now sees that.
     await tab(alice, "Profile");
+    const saved = alice.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/league/")); // the switch moves before it is saved
     await alice.getByRole("switch", { name: /Show my hexagon/ }).click();
+    await saved;
     await expect(alice.getByRole("switch", { name: /Show my hexagon/ })).toHaveAttribute("aria-checked", "false");
     await bob.locator(".member").filter({ hasText: "Alice" }).locator(".member-main").click();
     await expect(bob.getByText("Alice keeps their hexagon private.")).toBeVisible();

@@ -122,12 +122,12 @@ test("League is Overview and Ranks, with Chat and Invite in the header", async (
     // A chat covers the page and gives it back where it was; the phone's back button works too.
     await ana.goto(`${league}?tab=league`);
     await expect(ana.getByText("No wins yet.", { exact: false })).toBeVisible();
-    await ana.evaluate(() => window.scrollTo({ top: 150, behavior: "instant" }));
+    await expect.poll(() => ana.evaluate(() => { window.scrollTo({ top: 150, behavior: "instant" }); return scrollY; })).toBe(150);
     for (const how of ["button", "phone"]) {
       await chatButton(ana).tap();
       await expect(ana.getByRole("dialog", { name: "Chat with Test crew" })).toBeVisible();
       const at = await ana.evaluate(() => scrollY); // after the tap: reaching the button may itself scroll
-      console.log(`${how}: at ${at}`);
+      expect(at).toBeGreaterThan(0);
       if (how === "button") await back(ana); else await ana.goBack();
       await expect(ana.getByRole("dialog")).toHaveCount(0);
       await ana.waitForTimeout(300);

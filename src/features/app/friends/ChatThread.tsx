@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/features/avatar/Avatar";
-import { blockUser, deleteMessage, fetchMessages, markChatRead, openChat, reportMessage, sendMessage } from "@/features/messages/actions";
+import { blockUser, deleteMessage, openChat, reportMessage, sendMessage } from "@/features/messages/actions";
+import { fetchMessages, markChatRead, useNewest } from "../data";
 import type { ChatSummary, ChatTarget, Message } from "@/features/messages/types";
 import { useChatLive } from "@/features/messages/useChatLive";
 import { AppIcon, Overlay, Sheet } from "../ui";
@@ -30,7 +31,9 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
   target: ChatTarget; title: string; subtitle: string; seed: string; group?: boolean; summary?: ChatSummary | null; localDemo: boolean;
   extra?: ChatMessage[]; action?: React.ReactNode; onClose: () => void; onChanged: () => void;
 }) {
-  const [convId, setConvId] = useState<string | null>(null);
+  // Known from the chat list when it exists already, so messages load right away.
+  const [convId, setConvId] = useState<string | null>(summary?.conversation_id ?? null);
+  const newest = useNewest();
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -50,6 +53,7 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
 
   // Open (or create) the conversation, then load the latest messages.
   useEffect(() => {
+    if (convId) return;
     let live = true;
     void openChat(target).then((r) => {
       if (!live) return;
@@ -62,20 +66,23 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
   const refresh = useCallback(async () => {
     if (!convId) return;
     try {
+      const current = newest();
       const r = await fetchMessages(convId);
+      if (!current()) return;
       if (!r.ok) { setError(r.error); return; }
       if (!first.current) { first.current = true; setHasMore(r.data.has_more); }
       setMessages((m) => merge(m, r.data.messages));
       setError(null);
       void markChatRead(convId).then(onChanged).catch(() => {});
     } catch { /* offline: try again on the next ping */ } finally { setLoaded(true); }
-  }, [convId, onChanged]);
+  }, [convId, onChanged, newest]);
   useEffect(() => { void refresh(); }, [refresh]);
   useChatLive(convId, refresh, localDemo);
 
   async function loadOlder() {
     if (!convId || !messages.length) return;
-    const r = await fetchMessages(convId, messages[0].created_at);
+    const r = await fetchMessages(convId, messages[0].created_at).catch(() => null);
+    if (!r) { setError("Couldn't connect. Please try again."); return; }
     if (r.ok) { setMessages((m) => merge(m, r.data.messages)); setHasMore(r.data.has_more); atBottom.current = false; }
   }
 
@@ -117,6 +124,7 @@ export function ChatThread({ target, title, subtitle, seed, group = false, summa
   async function remove(m: Message) {
     setPicked(null);
     const r = await deleteMessage(m.id).catch(() => null);
+    newest(); // an older refresh must not bring it back
     if (r?.ok) setMessages((list) => list.map((x) => x.id === m.id ? { ...x, body: null, deleted: true } : x));
     else setError(r ? (r.ok ? null : r.error) : "Couldn't connect. Please try again.");
   }

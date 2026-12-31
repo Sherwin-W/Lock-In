@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { LinkBusy } from "@/components/LinkBusy";
 import "./globals.css";
 import "./app.css";
 import "./garden.css";
@@ -33,9 +34,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return <html lang="en" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} /></head><body>
     <a href="#main" className="skip-link">Skip to content</a>
     <header className="site-header">
-      <Link href="/" className="brand" aria-label="Habit League home"><RankCrest size={32} /><span>habit<span>league</span><span className="sr-only"> Habit League</span></span></Link>
+      <Link href="/" className="brand" aria-label="Habit League home"><LinkBusy /><RankCrest size={32} /><span>habit<span>league</span><span className="sr-only"> Habit League</span></span></Link>
       <nav className="header-nav" aria-label="Main navigation">
-        {user && <Link href="/">Your leagues</Link>}
+        {user && <Link href="/">Your leagues<LinkBusy /></Link>}
         {portfolio && <a href={portfolio} className="optional-nav">Portfolio ↗</a>}
 
       </nav>

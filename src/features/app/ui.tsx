@@ -57,36 +57,68 @@ export function AppIcon({ name, size = 22, filled = false }: { name: IconName; s
     stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={PATHS[name]} /></svg>;
 }
 
+/** Matches .sheet-backdrop.leaving in app.css. */
+const SHEET_OUT_MS = 170;
+
 /* Bottom sheet ------------------------------------------------------------ */
 export function Sheet({ open, onClose, title, children, tall = false }: {
   open: boolean; onClose: () => void; title: string; children: React.ReactNode; tall?: boolean;
 }) {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState(false);
+  const latest = useRef(onClose);
+  useEffect(() => { latest.current = onClose; }, [onClose]);
+  // Slides away first, then closes for real.
+  const close = useCallback(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) latest.current(); else setLeaving(true);
+  }, []);
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => { setLeaving(false); latest.current(); }, SHEET_OUT_MS);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  // Focus once when it opens. The parent re-renders on every background refresh,
+  // which must not pull focus out of a field someone is typing in.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
     panel.current?.focus();
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => { window.removeEventListener("keydown", onKey); setLeaving(false); };
+  }, [open, close]);
   if (!open) return null;
-  return <Overlay><div className="sheet-backdrop" onClick={onClose}>
+  return <Overlay><div className={`sheet-backdrop ${leaving ? "leaving" : ""}`} inert={leaving} aria-hidden={leaving || undefined} onClick={close}>
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={id}
       className={`sheet ${tall ? "sheet-tall" : ""}`} onClick={(e) => e.stopPropagation()}>
       <div className="sheet-grip" aria-hidden />
       <div className="sheet-head"><h2 id={id}>{title}</h2>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><AppIcon name="close" size={18} /></button></div>
+        <button type="button" className="icon-btn" onClick={close} aria-label="Close"><AppIcon name="close" size={18} /></button></div>
       <div className="sheet-body">{children}</div>
     </div>
   </div></Overlay>;
+}
+
+/** Adds "in" to an element once it has been on screen, so its bars grow where people can see them. */
+export function useGrowIn<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (!ref.current) return;
+    const watch = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { setSeen(true); watch.disconnect(); } }, { rootMargin: "0px 0px -90px" });
+    watch.observe(ref.current);
+    return () => watch.disconnect();
+  }, []);
+  return { ref, grow: seen ? "grow in" : "grow" };
 }
 
 /* Segmented sub-tabs ------------------------------------------------------- */
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: { id: T; label: string; badge?: number }[]; onChange: (v: T) => void; label: string;
 }) {
-  return <div className="segmented" role="tablist" aria-label={label}>
+  const at = options.findIndex((o) => o.id === value);
+  return <div className="segmented" role="tablist" aria-label={label} style={{ "--n": options.length, "--at": at } as React.CSSProperties}>
+    <span className="seg-thumb" aria-hidden />
     {options.map((o) => <button key={o.id} type="button" role="tab" aria-selected={value === o.id}
       className={value === o.id ? "on" : ""} onClick={() => onChange(o.id)}>
       {o.label}{o.badge ? <span className="seg-badge">{o.badge}</span> : null}

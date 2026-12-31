@@ -49,8 +49,10 @@ export default async function LeaguePage({ params, searchParams }: {
   const [{ id }, { tab, chat, garden }] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const client = await createClient();
-  const { data: auth } = await client.auth.getUser();
-  const { data: league } = await client.from("leagues").select("id, name, time_zone, created_by").eq("id", id).maybeSingle();
+  const [{ data: auth }, { data: league }] = await Promise.all([
+    client.auth.getUser(),
+    client.from("leagues").select("id, name, time_zone, created_by").eq("id", id).maybeSingle(),
+  ]);
   // Resolve membership before streaming, preserving a real HTTP 404 for outsiders.
   if (!league || !auth.user) notFound();
   // ?tab=wins (old links) opens League's Wins section.

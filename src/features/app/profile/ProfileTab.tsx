@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { LinkBusy } from "@/components/LinkBusy";
 import { RankCrest } from "@/components/RankCrest";
 import { signOut } from "@/features/auth/actions";
 import { ProfilePhoto } from "@/features/avatar/ProfilePhoto";
@@ -86,7 +87,7 @@ export function ProfileTab({ me, week, leagues, currentLeague, hexagonPublic, on
     <Sheet open={sheet === "theme"} onClose={() => setSheet(null)} title="Appearance"><ThemePicker /></Sheet>
     <Sheet open={sheet === "leagues"} onClose={() => setSheet(null)} title="Your leagues">
       <ul className="person-list">{leagues.map((l) => <li key={l.id}>
-        <Link href={`/league/${l.id}?tab=league`} className="league-pick">
+        <Link href={`/league/${l.id}?tab=league`} className="league-pick"><LinkBusy />
           <span className="group-badge small"><AppIcon name="league" size={18} /></span>
           <span className="min-w-0 flex-1 truncate">{l.name}</span>
           {l.id === currentLeague ? <span className="count-pill">Here</span> : <AppIcon name="chevron" size={16} />}

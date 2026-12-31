@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkBusy } from "@/components/LinkBusy";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CreateLeagueForm } from "@/features/league/CreateLeagueForm";
@@ -35,7 +36,7 @@ export default async function HomePage() {
           {cards.length ? <div className="league-list">{cards.map(({ league, week }) => {
             const me = week?.members.find((m) => m.is_me);
             const rank = rankProgress(me?.points ?? 0, week?.habit_count ?? 1);
-            return <Link href={`/league/${league.id}`} className="card league-link" key={league.id}>
+            return <Link href={`/league/${league.id}`} className="card league-link" key={league.id}><LinkBusy />
               <div className="league-link-top"><RankCrest level={rank.index} size={64} /><div className="min-w-0 flex-1"><h3>{league.name}</h3><p className="muted small">{rank.rank.name} · {week?.members.length ?? 1} {(week?.members.length ?? 1) === 1 ? "player · invite your person" : "friends in this together"}</p></div><Icon name="arrow" /></div>
               <div className="league-link-foot"><span>{me?.today_points === week?.habit_count ? "All done for today. Nicely played." : `${me?.today_points ?? 0}/${week?.habit_count ?? "?"} little wins today`}</span><strong>{rank.lp} LP this week</strong></div>
             </Link>;

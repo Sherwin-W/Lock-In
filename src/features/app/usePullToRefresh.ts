@@ -19,7 +19,7 @@ export function usePullToRefresh(onRefresh: () => Promise<void>) {
 
   useEffect(() => {
     const blocked = (t: EventTarget | null) =>
-      t instanceof Element && !!t.closest(".sheet-backdrop, .viewer, .photo-editor, input, textarea, select, .story-row, .no-pull");
+      t instanceof Element && !!t.closest(".sheet-backdrop, .chat-screen, .garden, .viewer, .photo-editor, input, textarea, select, .story-row, .no-pull");
     const down = (e: TouchEvent) => {
       if (running.current || window.scrollY > 0 || e.touches.length !== 1 || blocked(e.target)) { start.current = null; return; }
       start.current = e.touches[0].clientY; distance.current = 0;

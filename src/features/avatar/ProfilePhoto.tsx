@@ -7,13 +7,14 @@ import { manualPlatform } from "@/features/pwa/platform";
 import { friendlyError } from "@/lib/result";
 import { deleteAvatar, uploadAvatar } from "./api";
 import { Avatar } from "./Avatar";
+import { AvatarButton, AvatarViewerProvider } from "./AvatarViewer";
 import { CameraCapture } from "./CameraCapture";
 import type { View } from "./crop";
 import { openPhoto, PhotoError, renderAvatar } from "./photo";
 import { PhotoEditor } from "./PhotoEditor";
 import { AvatarContext, useAvatar, useAvatarStore, type AvatarMap, type AvatarRef } from "./store";
 
-type Step = "menu" | "camera" | "edit" | "view" | "remove";
+type Step = "menu" | "camera" | "edit" | "remove";
 
 /** Your own picture, with everything needed to change it. */
 export function ProfilePhoto({ me, size = 84, onChange }: {
@@ -101,11 +102,15 @@ export function ProfilePhoto({ me, size = 84, onChange }: {
 
   return <>
     {input(library, "photo-library")}{input(camera, "photo-camera", "user")}
-    <button ref={button} type="button" className="photo-button" onClick={() => goTo("menu")} aria-haspopup="dialog"
-      aria-label={current ? "Change your profile picture" : "Add a profile picture"}>
+    {/* Tapping your picture shows it; the camera changes it. Without one, all of it adds one. */}
+    {current?.url ? <span className="photo-button">
+      <AvatarButton name={me.name} seed={me.id} size={size} ring="var(--accent)" profile={false} />
+      <button ref={button} type="button" className="photo-chip" onClick={() => goTo("menu")} aria-haspopup="dialog" aria-label="Change your profile picture">
+        <AppIcon name="camera" size={15} /></button>
+    </span> : <button ref={button} type="button" className="photo-button" onClick={() => goTo("menu")} aria-haspopup="dialog" aria-label="Add a profile picture">
       <Avatar name={me.name} seed={me.id} size={size} ring="var(--accent)" />
       <span className="photo-chip" aria-hidden><AppIcon name="camera" size={15} /></span>
-    </button>
+    </button>}
 
     <Sheet open={step === "menu"} onClose={close} title="Profile picture">
       <div className="photo-menu">
@@ -113,7 +118,6 @@ export function ProfilePhoto({ me, size = 84, onChange }: {
         {error && <p role="alert" className="form-error">{error}</p>}
         {row("camera", "Take Photo", takePhoto)}
         {row("wins", "Choose from Library", choose)}
-        {current && row("profile", "View Profile Picture", () => goTo("view"))}
         {current && row("trash", "Remove Photo", () => goTo("remove"), true)}
         <button type="button" className="btn-ghost" onClick={close}>Cancel</button>
       </div>
@@ -128,24 +132,8 @@ export function ProfilePhoto({ me, size = 84, onChange }: {
     </Sheet>
     {step === "camera" && <CameraCapture onCapture={edit} onClose={close} onLibrary={() => { goTo("menu"); choose(); }} />}
     {step === "edit" && source && <PhotoEditor source={source} busy={busy} progress={progress} error={error} onCancel={close} onSave={save} />}
-    {step === "view" && current && <PictureViewer picture={current} onClose={close} />}
     {done && <Overlay><div className="toast-area" aria-live="polite"><p className="toast good" role="status">{done}</p></div></Overlay>}
   </>;
-}
-
-function PictureViewer({ picture, onClose }: { picture: AvatarRef; onClose: () => void }) {
-  const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeButton.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return <Overlay><div className="photo-editor" role="dialog" aria-modal="true" aria-label="Your profile picture" onClick={onClose}>
-    {/* eslint-disable-next-line @next/next/no-img-element -- authorized short-lived URL */}
-    <img src={picture.url} alt="Your profile picture" className="photo-full" />
-    <footer><button ref={closeButton} type="button" className="btn-ghost" onClick={onClose}>Close</button></footer>
-  </div></Overlay>;
 }
 
 /** Have the new picture ready before showing it, but never hold things up for long. */
@@ -158,7 +146,7 @@ function preload(url: string) {
 /** The same control for pages outside the tabbed app. */
 export function StandaloneProfilePhoto({ me, avatars }: { me: { id: string; name: string }; avatars: AvatarMap | null }) {
   const store = useAvatarStore(avatars);
-  return <AvatarContext.Provider value={store.avatars}>
+  return <AvatarContext.Provider value={store.avatars}><AvatarViewerProvider>
     <ProfilePhoto me={me} size={72} onChange={(picture) => store.setOne(me.id, picture)} />
-  </AvatarContext.Provider>;
+  </AvatarViewerProvider></AvatarContext.Provider>;
 }

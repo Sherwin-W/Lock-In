@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Avatar } from "@/features/avatar/Avatar";
+import { AvatarButton } from "@/features/avatar/AvatarViewer";
 import type { Activity, ActivityItem } from "../types";
 import { AppIcon, Sheet, useNow } from "../ui";
 
@@ -52,16 +52,16 @@ export function InboxSheet({ open, activity, onClose, leagueId, onGo }: {
         ? <div className="empty"><AppIcon name="bell" size={28} /><p>Nothing new yet. High-fives, reactions and new members show up here.</p></div>
         : <ul className="inbox">{items.map((i, k) => {
           const photo = i.kind === "thumbs" || i.kind === "emoji";
-          return <li key={`${i.kind}-${i.at}-${k}`}>
-            <Link className={`inbox-item ${i.unread ? "unread" : ""}`}
+          return <li key={`${i.kind}-${i.at}-${k}`} className={`inbox-item ${i.unread ? "unread" : ""}`}>
+            {i.actor_id && i.actor_name ? <AvatarButton name={i.actor_name} seed={i.actor_id} size={36} />
+              : <span className="inbox-icon"><AppIcon name={i.kind === "host" ? "crown" : "thumbUp"} size={18} /></span>}
+            <Link className="inbox-main"
               onClick={(e) => {
                 if (i.league_id !== leagueId || e.metaKey || e.ctrlKey) { onClose(); return; }
                 e.preventDefault(); // already in this league: just switch tab
                 if (i.kind === "plan") onGo("tasks"); else onGo("league", photo ? "wins" : undefined);
               }}
               href={`/league/${i.league_id}?tab=${photo ? "wins" : i.kind === "plan" ? "tasks" : "league"}`}>
-              {i.actor_id && i.actor_name ? <Avatar name={i.actor_name} seed={i.actor_id} size={36} />
-                : <span className="inbox-icon"><AppIcon name={i.kind === "host" ? "crown" : "thumbUp"} size={18} /></span>}
               <span className="min-w-0 flex-1"><span className="block">{describe(i, multi)}</span>
                 <small className="muted-2" suppressHydrationWarning>{ago(i.at, now)}{i.unread ? " · new" : ""}</small></span>
               {i.unread && <span className="unread-dot" aria-hidden />}

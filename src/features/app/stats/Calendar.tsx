@@ -73,8 +73,8 @@ export function CalendarView({ leagueId, today, habitCount, months }: {
     <Sheet open={!!openDay} onClose={() => setOpenDay(null)} title={openDay ? dayLabel(openDay) : ""}>
       <ul className="cal-photos">{open.map((c) => <li key={c.checkin_id}>
         {/* eslint-disable-next-line @next/next/no-img-element -- authorized short-lived URL */}
-        {c.url ? <img src={c.url} alt={`Your photo for ${c.habit_label}`} /> : <span className="cal-nophoto"><AppIcon name="check" size={24} /></span>}
-        <span><strong>{c.habit_label}</strong>{c.caption && <small>“{c.caption}”</small>}</span>
+        {c.url ? <img src={c.url} alt={`Your photo for ${c.habit_label}`} /> : <span className="cal-nophoto"><AppIcon name={c.kind === "video" ? "video" : "check"} size={24} /></span>}
+        <span><strong>{c.habit_label}</strong>{c.kind === "video" && <small>Video</small>}{c.caption && <small>“{c.caption}”</small>}</span>
       </li>)}</ul>
     </Sheet>
   </section>;

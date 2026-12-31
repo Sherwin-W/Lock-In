@@ -22,7 +22,7 @@ export const PILLARS: Pillar[] = [
     stages: ["Puff", "Drift", "Dreamer", "Moonling", "Nightkeeper"] },
   { id: "craft", name: "Craft", blurb: "Making, building, practising.", color: "#f2b632", light: "#fff1c9", deep: "#8a5f00",
     stages: ["Bolt", "Tinker", "Gearling", "Forgebot", "Titan"] },
-  { id: "heart", name: "Heart", blurb: "High-fives and days shared.", color: "#f07fae", light: "#ffe3ef", deep: "#94275a",
+  { id: "heart", name: "Heart", blurb: "Friends, high-fives and days shared.", color: "#f07fae", light: "#ffe3ef", deep: "#94275a",
     stages: ["Bun", "Buddy", "Charmer", "Heartguard", "Paladin"] },
   { id: "grit", name: "Grit", blurb: "Showing up, day after day.", color: "#58b67e", light: "#dcf3e4", deep: "#1f6b40",
     stages: ["Seed", "Sprout", "Sapling", "Oakheart", "Worldtree"] },
@@ -37,12 +37,15 @@ const KEYWORDS: [PillarId, RegExp][] = [
   ["body", /\b(move|moving|gym|run|jog|walk|step|steps|workout|work out|exercise|stretch|yoga|sport|lift|swim|bike|cycle|hike|push.?ups?|train|cardio|dance|10k|pilates|climb)/i],
   ["rest", /\b(sleep|wake|bed|early|meditat|breath|rest|nap|screen|phone|water|hydrat|calm|relax)/i],
   ["mind", /\b(read|study|learn|book|journal|language|duolingo|class|homework|lecture|podcast|news|pages?)/i],
+  ["heart", /\b(friend|family|mom|dad|parents|call|text|message|hang out|together|group|volunteer|kind|thank|compliment|visit|date)/i],
   ["craft", /\b(make|create|build|draw|paint|music|code|coding|cook|clean|practi[cs]e|guitar|piano|sing|write|design|craft|knit|photo)/i],
 ];
 
-/** Default pillar for a habit label. Unknown habits go to Craft. */
-export function guessPillar(label: string): Exclude<PillarId, "heart" | "grit"> {
-  for (const [id, re] of KEYWORDS) if (re.test(label)) return id as Exclude<PillarId, "heart" | "grit">;
+export type HabitPillarId = Exclude<PillarId, "grit">;
+
+/** Default pillar for a habit label that isn't in the task bank. Unknown habits go to Craft. */
+export function guessPillar(label: string): HabitPillarId {
+  for (const [id, re] of KEYWORDS) if (re.test(label)) return id as HabitPillarId;
   return "craft";
 }
 
@@ -66,7 +69,7 @@ export function stageFor(points: number) {
 
 /**
  * Score each pillar. Habit pillars come from habit check-ins (mapping can be
- * overridden per habit); Heart = high-fives sent + received + shared days;
+ * overridden per habit); Heart = Heart habits + high-fives sent + received + shared days;
  * Grit = active days.
  */
 export function pillarStates(stats: MyStats, overrides: Record<string, PillarId> = {}): PillarState[] {
@@ -77,8 +80,8 @@ export function pillarStates(stats: MyStats, overrides: Record<string, PillarId>
     points[id] += h.total;
     sources[id].push(h.label);
   }
-  points.heart = stats.cheers_sent + stats.cheers_received + stats.shared_days;
-  sources.heart = ["High-fives sent", "High-fives received", "Days shared with a friend"];
+  points.heart += stats.cheers_sent + stats.cheers_received + stats.shared_days;
+  sources.heart.push("High-fives sent", "High-fives received", "Days shared with a friend");
   points.grit = stats.active_days;
   sources.grit = ["Days you showed up"];
   return PILLARS.map((pillar) => {
@@ -100,8 +103,9 @@ export const PILLAR_INFO: Record<PillarId, { counts: string; examples: string[];
     examples: ["Wake up early", "In bed on time", "Meditate or breathe", "Less screen or phone time", "Drink water"] },
   craft: { counts: "Habits where you make or practise something. Anything that fits nowhere else lands here too.", scoring: "+1 for every check-in of a Craft habit.",
     examples: ["Practise guitar or piano", "Code or design", "Cook a meal", "Draw, paint or write", "Clean or build something"] },
-  heart: { counts: "Being there for your friends.", scoring: "+1 per high-five you send, +1 per high-five you get, +1 per day you and a friend both checked in.",
-    examples: ["Send a high-five", "Get a high-five", "Check in on the same day as a friend"] },
+  heart: { counts: "Being there for your friends, and doing things together.",
+    scoring: "+1 for every check-in of a Heart habit, +1 per high-five you send or get, +1 per day you and a friend both checked in.",
+    examples: ["Text a friend or call family", "A group walk or game night", "Send or get a high-five", "Check in on the same day as a friend"] },
   grit: { counts: "Showing up at all.", scoring: "+1 for every day you check in at least once.",
     examples: ["Any check-in on any day", "Long streaks grow it fastest"] },
 };

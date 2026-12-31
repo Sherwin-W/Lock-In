@@ -2,7 +2,9 @@
 export type MyStats = {
   today: string;
   /** pillar: this person's saved choice for the habit, or null for the keyword default. */
-  habits: { habit_id: string; label: string; total: number; week: number; pillar: "body" | "mind" | "rest" | "craft" | null; retired?: boolean }[];
+  habits: { habit_id: string; label: string; total: number; week: number; pillar: "body" | "mind" | "rest" | "craft" | "heart" | null;
+    /** The league's pillar for this habit (from the task bank), before anyone's own choice. */
+    default_pillar?: "body" | "mind" | "rest" | "craft" | "heart" | null; retired?: boolean }[];
   total_points: number;
   active_days: number;
   current_streak: number;

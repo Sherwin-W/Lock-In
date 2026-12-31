@@ -11,7 +11,8 @@ describe("guessPillar", () => {
     expect(guessPillar("Read 10 pages")).toBe("mind");
     expect(guessPillar("Wake up early")).toBe("rest");
     expect(guessPillar("Make something")).toBe("craft");
-    expect(guessPillar("Call grandma")).toBe("craft"); // default
+    expect(guessPillar("Call grandma")).toBe("heart");
+    expect(guessPillar("Polish shoes")).toBe("craft"); // default
   });
 });
 
@@ -58,5 +59,15 @@ describe("weeklyQuests", () => {
     expect(q.perfect).toMatchObject({ current: 1, done: true });
     expect(q.duo).toMatchObject({ current: 2, goal: 3 });
     expect(q.volume).toMatchObject({ current: 5, goal: 8 });
+  });
+});
+
+describe("heart habits", () => {
+  it("guesses social habits as Heart and adds their check-ins to high-fives", () => {
+    expect(guessPillar("Call mom")).toBe("heart");
+    expect(guessPillar("Hang out with friends")).toBe("heart");
+    const s = pillarStates({ habits: [{ habit_id: "h", label: "Text a friend", total: 4, week: 1, pillar: "heart" }],
+      cheers_sent: 2, cheers_received: 1, shared_days: 3, active_days: 4 } as never);
+    expect(s.find((p) => p.pillar.id === "heart")?.points).toBe(10);
   });
 });

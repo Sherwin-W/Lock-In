@@ -46,12 +46,14 @@ describe("growth comes from the hexagon", () => {
   it("SQL and the hexagon agree on every pillar, label and threshold", async () => {
     const labels = ["Gym", "Work out", "10k steps", "Push-ups", "Pushups", "Wake up early", "Drink water", "In bed on time", "Less phone",
       "Read 10 pages", "Study", "Duolingo", "News", "Practise guitar", "practice piano", "Cook", "Bread baking", "Breathwork", "Nothing at all",
-      "MOVE FOR 20 MINUTES", "Make something", "dewalk", "Arrest", "Climbing", "meditation", "Class", "Booking flights"];
+      "MOVE FOR 20 MINUTES", "Make something", "dewalk", "Arrest", "Climbing", "meditation", "Class", "Booking flights",
+      "Text a friend", "Call mom", "Group walk", "Hang out with friends", "Volunteer", "Datebook", "Thank-you card", "Walk with a friend"];
     for (const l of labels) expect([l, (await db.query<{ p: string }>("select guess_pillar($1) p", [l])).rows[0].p]).toEqual([l, guessPillar(l)]);
     for (let n = 0; n <= 60; n++) expect((await db.query<{ s: number }>("select pet_stage($1) s", [n])).rows[0].s).toBe(stageFor(n).stage);
     const stats = {
       habits: [{ habit_id: "1", label: "Gym", total: 7, week: 0, pillar: null }, { habit_id: "2", label: "Yoga", total: 4, week: 0, pillar: "rest" },
-        { habit_id: "3", label: "Read", total: 30, week: 0, pillar: null }, { habit_id: "4", label: "Zzz", total: 2, week: 0, pillar: null }],
+        { habit_id: "3", label: "Read", total: 30, week: 0, pillar: null }, { habit_id: "4", label: "Zzz", total: 2, week: 0, pillar: null },
+        { habit_id: "5", label: "Text a friend", total: 4, week: 0, pillar: "heart" }, { habit_id: "6", label: "Call family", total: 3, week: 0, pillar: null }],
       cheers_sent: 3, cheers_received: 5, shared_days: 9, active_days: 26,
     } as unknown as MyStats;
     for (const s of pillarStates(stats))

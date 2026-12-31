@@ -3,12 +3,14 @@
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { createLeague, type FormState } from "./actions";
 import { HABIT_PRESETS, MAX_HABITS } from "./presets";
+import { TaskBankPicker } from "./TaskBankPicker";
 
 export function CreateLeagueForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(createLeague, {});
   const [timeZone, setTimeZone] = useState("UTC");
   const [selected, setSelected] = useState<string[]>([HABIT_PRESETS[0]]);
   const [custom, setCustom] = useState("");
+  const [browsing, setBrowsing] = useState(false);
 
   const zones = useMemo(() => {
     const list = Intl.supportedValuesOf("timeZone");
@@ -23,7 +25,11 @@ export function CreateLeagueForm() {
   const full = selected.length >= MAX_HABITS;
 
   function toggle(habit: string) {
-    setSelected((cur) => (cur.includes(habit) ? cur.filter((h) => h !== habit) : [...cur, habit]));
+    setSelected((cur) => {
+      const found = cur.find((h) => h.toLowerCase() === habit.toLowerCase());
+      if (found) return cur.filter((h) => h !== found);
+      return cur.length >= MAX_HABITS ? cur : [...cur, habit];
+    });
   }
   function addCustom() {
     const label = custom.trim();
@@ -54,7 +60,7 @@ export function CreateLeagueForm() {
 
       <fieldset>
         <legend className="label">
-          Daily habits <span className="text-[#6d6279]">({selected.length}/{MAX_HABITS}, fixed once created)</span>
+          Daily habits <span className="text-[#6d6279]">({selected.length}/{MAX_HABITS}, the host can change them later)</span>
         </legend>
         <div className="mt-2 flex flex-wrap gap-2">
           {options.map((habit) => {
@@ -78,6 +84,10 @@ export function CreateLeagueForm() {
             );
           })}
         </div>
+        <button type="button" className="btn-secondary bank-open mt-3" onClick={() => setBrowsing(true)}>
+          Browse 120 habit ideas
+        </button>
+        <TaskBankPicker open={browsing} onClose={() => setBrowsing(false)} chosen={selected} max={MAX_HABITS} onToggle={toggle} />
         <div className="mt-3 flex gap-2">
           <input
             value={custom}

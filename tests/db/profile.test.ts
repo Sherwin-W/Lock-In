@@ -55,7 +55,7 @@ describe("hexagon privacy and pillars", () => {
     expect((await call<Stats>(alice, "select public.my_stats($1)", [league])).habits[0].pillar).toBe("rest");
     expect((await call<Stats>(bob, "select public.member_stats($1,$2)", [league, alice])).habits[0].pillar).toBe("rest");
     expect((await call<Stats>(bob, "select public.my_stats($1)", [league])).habits[0].pillar).toBeNull();
-    await expect(call(alice, "select public.set_habit_pillar($1,'heart')", [habits[0]])).rejects.toThrow("invalid_pillar");
+    await expect(call(alice, "select public.set_habit_pillar($1,'grit')", [habits[0]])).rejects.toThrow("invalid_pillar");
     await expect(call(outsider, "select public.set_habit_pillar($1,'mind')", [habits[0]])).rejects.toThrow("invalid_habit");
     await call(alice, "select public.set_habit_pillar($1,null)", [habits[0]]);
     expect((await call<Stats>(alice, "select public.my_stats($1)", [league])).habits[0].pillar).toBeNull();

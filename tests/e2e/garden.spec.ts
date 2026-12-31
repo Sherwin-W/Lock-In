@@ -15,7 +15,11 @@ async function signIn(page: Page, who: "Alex" | "Sam") {
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
 }
 async function enter(page: Page) {
-  await expect(async () => { await banner(page).click({ timeout: 1000 }); await expect(garden(page)).toBeVisible({ timeout: 1500 }); }).toPass();
+  // On a slow machine the garden can take longer than one try to open; don't tap the (now covered) banner again.
+  await expect(async () => {
+    if (!(await garden(page).isVisible())) await banner(page).click({ timeout: 1000 });
+    await expect(garden(page)).toBeVisible({ timeout: 1500 });
+  }).toPass();
   await expect(page.locator(".g-pets:not(.waiting)")).toBeAttached();
 }
 async function panel(page: Page, work: (box: Locator) => Promise<void>) {

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { DayHabit } from "@/features/checkin/types";
 import { editLeague } from "../actions";
 import { AppIcon } from "../ui";
+import { TaskBankPicker } from "@/features/league/TaskBankPicker";
 
 type Edit = Parameters<typeof editLeague>[1];
 
@@ -13,6 +14,7 @@ export function EditLeague({ leagueId, leagueName, habits }: { leagueId: string;
   const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
   const [retiring, setRetiring] = useState<string | null>(null);
   const [adding, setAdding] = useState("");
+  const [browsing, setBrowsing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ text: string; bad: boolean } | null>(null);
 
@@ -68,6 +70,13 @@ export function EditLeague({ leagueId, leagueName, habits }: { leagueId: string;
         <button type="submit" className="pill-btn accent" disabled={busy || !adding.trim()}><AppIcon name="plus" size={16} />Add</button>
       </form>
       : <p className="small muted-2 mt-2">Leagues can have up to 5 habits. Remove one to add another.</p>}
+    <button type="button" className="text-btn mt-2" onClick={() => setBrowsing(true)}><AppIcon name="plus" size={16} /> Browse habit ideas</button>
+    <TaskBankPicker open={browsing} onClose={() => setBrowsing(false)} max={5} chosen={habits.map((h) => h.label)} title="Add from ideas"
+      onToggle={(label) => {
+        const existing = habits.find((h) => h.label.toLowerCase() === label.toLowerCase());
+        if (existing) { setBrowsing(false); setRetiring(existing.habit_id); return; }
+        if (!busy) void run({ kind: "add", label }, `${label} added.`);
+      }} />
     {status && <p className={`small mt-2 ${status.bad ? "form-error" : "muted-2"}`} role={status.bad ? "alert" : "status"}>{status.text}</p>}
   </section>;
 }

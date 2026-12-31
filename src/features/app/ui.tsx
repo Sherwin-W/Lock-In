@@ -46,6 +46,9 @@ const PATHS = {
   moon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z",
   share: "M12 3v12M7 8l5-5 5 5M5 13v7h14v-7",
   userMinus: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9v-1a6 6 0 0 1 12 0v1M16 11h6",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  flag: "M5 21V4h11l-1.5 4L16 12H5",
+  block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM5.6 5.6l12.8 12.8",
 } as const;
 export type IconName = keyof typeof PATHS;
 

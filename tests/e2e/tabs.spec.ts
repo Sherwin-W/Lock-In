@@ -127,13 +127,14 @@ test("two friends: check-ins, thumbs, hexagons and privacy, chat, profile, host 
     await expect(bob.getByText("Alice keeps their hexagon private.")).toBeVisible();
     await bob.keyboard.press("Escape");
 
-    // Friends + device-only chat that survives a reload.
+    // Friends + a real chat message that survives a reload.
     await tab(alice, "Friends");
-    await expect(alice.locator(".chat-row").filter({ hasText: "Bob" })).toBeVisible();
-    await alice.locator(".chat-main").filter({ hasText: "Bob" }).click();
-    await alice.getByLabel("Message").fill("Gym at 6?");
+    await expect(alice.locator('.chat-row:has([aria-label="Bob\'s profile"])')).toBeVisible();
+    await alice.locator('.chat-row:has([aria-label="Bob\'s profile"]) .chat-main').click();
+    await alice.getByRole("textbox", { name: "Message" }).fill("Gym at 6?");
     await alice.getByRole("button", { name: "Send" }).click();
-    await expect(alice.locator(".bubble").filter({ hasText: "Gym at 6?" })).toBeVisible();
+    await expect(alice.locator(".bubble-row.mine:not(.pending)").filter({ hasText: "Gym at 6?" })).toBeVisible();
+    await alice.getByRole("button", { name: "Back" }).click();
     await alice.reload();
     await expect(alice.locator(".chat-row").filter({ hasText: "You: Gym at 6?" })).toBeVisible();
 

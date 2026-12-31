@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { friendlyError, type ActionResult } from "@/lib/result";
 
-export type ReminderSettings = { remind_at: string | null; last_call: boolean };
+export type ReminderSettings = { remind_at: string | null; last_call: boolean; messages?: boolean };
 type Sub = { endpoint: string; p256dh: string; auth: string };
 
 /** Contract: save_reminders(endpoint, p256dh, auth, time_zone, remind_at, last_call). */

@@ -519,7 +519,7 @@ body { background: var(--bg); color: var(--ink); }
 .cal-day.rest { color: var(--accent-text); }
 .cal-day.l1, .cal-swatch.l1 { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
 .cal-day.l2, .cal-swatch.l2 { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
-.cal-day.l3, .cal-swatch.l3 { background: color-mix(in srgb, var(--accent) 70%, var(--surface)); color: var(--accent-ink); }
+.cal-day.l3, .cal-swatch.l3 { background: var(--accent); color: var(--accent-ink); }
 .cal-day.l4, .cal-swatch.l4 { background: var(--accent-deep); color: var(--accent-ink); }
 .cal-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
 .cal-swatch { width: 12px; height: 12px; border-radius: 3px; }
@@ -555,3 +555,22 @@ body { background: var(--bg); color: var(--ink); }
 .advise { display: flex; align-items: flex-start; gap: 6px; }
 .advise svg { flex-shrink: 0; margin-top: 2px; }
 .cal-legend .ml-3 { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ---- Messaging -------------------------------------------------------------- */
+button.bubble { text-align: left; color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
+.mine button.bubble { color: var(--accent-ink); }
+button.bubble:disabled { cursor: default; }
+.bubble-row.pending .bubble { opacity: .75; }
+.bubble.deleted { display: inline-flex; align-items: center; gap: 5px; font-style: italic; font-size: 13px; color: var(--muted-c); background: transparent; border-style: dashed; }
+.mine .bubble.deleted { color: var(--muted-c); background: transparent; border-color: var(--line); }
+.bubble-time { font-size: 10px; color: var(--muted-c); margin: 2px 8px 0; }
+.chat-older { align-self: center; font-size: 13px; }
+.chat-loading { display: grid; gap: 10px; }
+.bubble-skel { display: block; width: 55%; height: 38px; border-radius: 18px; }
+.bubble-skel.mine { justify-self: end; width: 40%; }
+.chat-error { align-self: center; font-size: 13px; color: var(--bad-text, var(--bad)); background: var(--surface); border: 1px solid var(--line); padding: 6px 12px; border-radius: 99px; text-align: center; }
+.chat-closed { margin: 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); text-align: center; font-size: 13px; color: var(--muted-c); border-top: 1px solid var(--line); background: var(--surface); }
+.msg-quote { margin: 0 0 6px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); overflow-wrap: anywhere; }
+.chat-unread { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 800; display: grid; place-items: center; flex-shrink: 0; }
+.chat-row.unread .chat-main strong { font-weight: 800; }
+.chat-row.unread .chat-main small { color: var(--ink); font-weight: 600; }

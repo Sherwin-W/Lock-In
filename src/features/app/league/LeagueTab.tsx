@@ -12,7 +12,8 @@ import type { WeekState } from "@/features/progression/types";
 import type { FeedItem } from "@/features/review/types";
 import { formatWeekRange } from "@/features/leaderboard/format";
 import { AppIcon, Segmented, Sheet, useNow } from "../ui";
-import { ChatThread, type ChatMessage } from "../friends/ChatThread";
+import type { ChatMessage } from "../friends/ChatThread";
+import type { ChatSummary, ChatTarget } from "@/features/messages/types";
 import { deleteLeague, leaveLeague, removeMember, transferLeague } from "../actions";
 import { EditLeague } from "./EditLeague";
 import type { DayHabit } from "@/features/checkin/types";
@@ -23,12 +24,13 @@ import type { LeagueSummary } from "../types";
 export type LeagueView = "members" | "wins" | "chat" | "ranks";
 type Member = WeekState["members"][number];
 
-export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week, feed, urls, today, leagues, invite, socialPending, onSocial, onMessage,
-  onReact, onEmoji, pendingReact, habits, initialView = "members" }: {
+export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week, feed, urls, today, leagues, invite, socialPending, onSocial,
+  onReact, onEmoji, pendingReact, habits, chat, onOpenChat, initialView = "members" }: {
   leagueId: string; leagueName: string; timeZone: string; createdBy: string; me: { id: string; name: string };
   week: WeekState; feed: FeedItem[]; urls: Record<string, string>; today: string; leagues: LeagueSummary[]; invite: React.ReactNode;
-  socialPending: boolean; onSocial: SocialAction; onMessage: (userId: string) => void;
-  onReact: ReactFn; onEmoji: EmojiFn; pendingReact: string | null; habits: DayHabit[]; initialView?: LeagueView;
+  socialPending: boolean; onSocial: SocialAction;
+  onReact: ReactFn; onEmoji: EmojiFn; pendingReact: string | null; habits: DayHabit[];
+  chat: ChatSummary | null; onOpenChat: (t: ChatTarget) => void; initialView?: LeagueView;
 }) {
   const [view, setView] = useState<LeagueView>(initialView);
   const [sheet, setSheet] = useState<"menu" | "invite" | "manage" | "leave" | null>(null);
@@ -36,7 +38,6 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
   const [hexFor, setHexFor] = useState<{ user_id: string; display_name: string } | null>(null);
   const isHost = createdBy === me.id;
   const [member, setMember] = useState<Member | null>(null);
-  const [chatOpen, setChatOpen] = useState(false);
   const now = useNow();
   const members = [...week.members].sort((a, b) => b.points - a.points);
   const leagueLp = members.reduce((n, m) => n + m.points * LP_PER_CHECKIN, 0);
@@ -73,7 +74,7 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
     </section>
 
     <Segmented label="League view" value={view} onChange={setView}
-      options={[{ id: "members", label: "Members" }, { id: "wins", label: "Wins" }, { id: "chat", label: "Chat" }, { id: "ranks", label: "Ranks" }]} />
+      options={[{ id: "members", label: "Members" }, { id: "wins", label: "Wins" }, { id: "chat", label: "Chat", badge: chat?.unread || undefined }, { id: "ranks", label: "Ranks" }]} />
 
     {view === "wins" && <WinsWall items={feed} urls={urls} today={today} onReact={onReact} onEmoji={onEmoji} pendingReact={pendingReact} />}
 
@@ -94,10 +95,14 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
     </section>}
 
     {view === "chat" && <section className="panel">
-      <button type="button" className="chat-preview" onClick={() => setChatOpen(true)}>
+      <button type="button" className="chat-preview" onClick={() => onOpenChat({ kind: "league", leagueId })}
+        aria-label={`${leagueName}: open the group chat${chat?.unread ? `, ${chat.unread} unread` : ""}`}>
         <span className="group-badge"><AppIcon name="league" size={22} /></span>
-        <span className="min-w-0 flex-1 text-left"><strong>{leagueName} chat</strong><small>{activity.length} recent check-ins · open the group chat</small></span>
-        <AppIcon name="chevron" size={18} />
+        <span className="min-w-0 flex-1 text-left"><strong>{leagueName} chat</strong>
+          <small className="truncate block">{chat?.last && !chat.last.deleted && !chat.last.hidden
+            ? `${chat.last.mine ? "You" : chat.last.sender_name}: ${chat.last.body}`
+            : `${members.length} members · open the group chat`}</small></span>
+        {chat?.unread ? <span className="chat-unread" aria-label={`${chat.unread} unread`}>{chat.unread}</span> : <AppIcon name="chevron" size={18} />}
       </button>
       <ul className="activity">{activity.slice(0, 6).map((a) => <li key={a.id}>{a.who && <Avatar name={a.who.name} seed={a.who.id} size={24} />}{a.text}</li>)}</ul>
     </section>}
@@ -115,14 +120,12 @@ export function LeagueTab({ leagueId, leagueName, timeZone, createdBy, me, week,
       })}</ol>
     </section>}
 
-    {chatOpen && <ChatThread meId={me.id} meName={me.name} threadId={`league-${leagueId}`} title={leagueName}
-      subtitle={`${members.length} members`} seed={leagueId} extra={activity} onClose={() => setChatOpen(false)} />}
 
     <Sheet open={!!member} onClose={() => setMember(null)} title={member?.display_name ?? ""}>
       {member && <MemberSheet member={member} week={week} leader={member.user_id === createdBy} pending={socialPending}
         onRemove={isHost && !member.is_me ? () => { setRemoving(member); setMember(null); } : undefined}
         onCheer={() => onSocial("cheer", () => sendCheer(leagueId, member.user_id))}
-        onMessage={() => { onMessage(member.user_id); setMember(null); }}
+        onMessage={() => { onOpenChat({ kind: "dm", userId: member.user_id }); setMember(null); }}
         onHexagon={() => { setHexFor({ user_id: member.user_id, display_name: member.display_name }); setMember(null); }} />}
     </Sheet>
     <Sheet open={sheet === "invite"} onClose={() => setSheet(null)} title="Invite friends">{invite}</Sheet>

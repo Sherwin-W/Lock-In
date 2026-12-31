@@ -31,6 +31,11 @@ const MESSAGES: Record<string, string> = {
   invalid_rest_day: "Rest days can be today or a day in the next two weeks.",
   rest_days_used: "You've used both rest days for that week.",
   invalid_emoji: "That reaction isn’t available.",
+  not_friends: "You can only message people who share a league with you.",
+  blocked: "You can't message this person.",
+  slow_down: "You're sending messages too fast. Wait a moment and try again.",
+  invalid_message: "That message can't be sent or changed.",
+  invalid_conversation: "That chat isn't available to you.",
   invalid_subscription: "This device couldn't be set up for reminders. Please try again.",
   // photo proof
   photo_missing_date:

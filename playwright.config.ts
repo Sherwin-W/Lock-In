@@ -16,7 +16,7 @@ export default defineConfig({
   projects: [
     { name: "auth", testMatch: /auth\.spec\.ts/, fullyParallel: true, timeout: 45_000, use: { baseURL: `http://localhost:${APP_PORT}` } },
     { name: "warmup", testMatch: /warmup\.setup\.ts/, use: { baseURL: "http://localhost:3000" } },
-    { name: "app", testMatch: /(design|tabs|avatars|everyday|garden)\.spec\.ts/, fullyParallel: false, dependencies: ["warmup"], use: { baseURL: "http://localhost:3000" } },
+    { name: "app", testMatch: /(design|tabs|avatars|everyday|messaging|garden)\.spec\.ts/, fullyParallel: false, dependencies: ["warmup"], use: { baseURL: "http://localhost:3000" } },
   ],
   webServer: { command: "npm run dev:local", url: "http://localhost:3000/login", reuseExistingServer: !process.env.CI, timeout: 60_000 },
 });

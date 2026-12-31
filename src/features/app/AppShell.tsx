@@ -27,6 +27,10 @@ import { AppIcon, type IconName } from "./ui";
 import type { Activity, Friend, LeagueSummary, MyStats, TabId } from "./types";
 import type { EmojiReaction } from "@/features/review/types";
 import type { DayState } from "@/features/checkin/types";
+import { getChats } from "@/features/messages/actions";
+import type { ChatSummary, ChatTarget } from "@/features/messages/types";
+import { sendCheer } from "@/features/progression/social-actions";
+import { ChatThread, type ChatMessage } from "./friends/ChatThread";
 
 // The garden is its own download, fetched when someone first opens it.
 const Garden = dynamic(() => import("@/features/garden/Garden"), { ssr: false, loading: () => <div className="garden" role="status" aria-label="Opening your garden" /> });
@@ -44,6 +48,8 @@ export function AppShell(props: {
   initial: LeagueSnapshot; initialStats: MyStats; initialFriends: Friend[]; leagues: LeagueSummary[];
   invite: React.ReactNode; inviteUrl: string | null; localDemo: boolean; initialTab: TabId; initialLeagueView?: LeagueView;
   initialGarden: GardenData | null; gardenOpen: boolean;
+  /** Open this conversation on load (from a notification). */
+  initialChat?: string | null;
 }) {
   const { leagueId, me } = props;
   const [tab, setTab] = useState<TabId>(props.initialTab);
@@ -54,7 +60,8 @@ export function AppShell(props: {
   const [socialPending, setSocialPending] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: "good" | "bad" } | null>(null);
   const [promotion, setPromotion] = useState<number | null>(null);
-  const [openChat, setOpenChat] = useState<string | null>(null);
+  const [chat, setChat] = useState<ChatTarget | null>(props.initialChat ? { kind: "conversation", id: props.initialChat } : null);
+  const [chats, setChats] = useState<ChatSummary[]>([]);
   const [pendingReact, setPendingReact] = useState<string | null>(null);
   const [hexagonPublic, setHexagonPublic] = useState(props.initialStats.hexagon_public ?? true);
   const { avatars, merge: mergeAvatars, setOne: setAvatar } = useAvatarStore(props.initial.avatars);
@@ -132,6 +139,25 @@ export function AppShell(props: {
     window.addEventListener("focus", loadActivity);
     return () => { clearInterval(timer); window.removeEventListener("focus", loadActivity); };
   }, [loadActivity]);
+  // Chats: list with unread counts, refreshed every 20s, on focus and after a chat changes.
+  const loadChats = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    try { const r = await getChats(); if (r.ok) setChats(r.data); } catch { /* offline */ }
+  }, []);
+  useEffect(() => {
+    void loadChats();
+    const timer = setInterval(loadChats, 20_000);
+    window.addEventListener("focus", loadChats);
+    return () => { clearInterval(timer); window.removeEventListener("focus", loadChats); };
+  }, [loadChats]);
+  const chatUnread = chats.reduce((n, c) => n + c.unread, 0);
+  const closeChat = useCallback(() => {
+    setChat(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("chat")) { url.searchParams.delete("chat"); window.history.replaceState(window.history.state, "", url); }
+    void loadChats();
+  }, [loadChats]);
+
   function openInbox() {
     setInboxOpen(true);
     if (activity?.unread) {
@@ -275,6 +301,44 @@ export function AppShell(props: {
     } catch { showError("Couldn’t connect. Please try again."); } finally { setRestBusy(false); }
   }
 
+  // What the open chat shows: title, subtitle, check-in lines for this league's chat, a high-five button for DMs.
+  const chatView = (() => {
+    if (!chat) return null;
+    let t: ChatTarget = chat;
+    if (t.kind === "conversation") {
+      const id = t.id;
+      const s = chats.find((c) => c.conversation_id === id);
+      if (s?.kind === "league" && s.league_id) t = { kind: "league", leagueId: s.league_id };
+      else if (s?.kind === "dm" && s.other_id) t = { kind: "dm", userId: s.other_id };
+    }
+    if (t.kind === "league") {
+      const leagueChat = t.leagueId;
+      const s = chats.find((c) => c.kind === "league" && c.league_id === leagueChat) ?? null;
+      const here = leagueChat === leagueId;
+      const extra: ChatMessage[] = here ? snapshot.feed.slice(0, 30).map((f) => ({
+        id: `act-${f.checkin_id}`, from: "system", kind: "system", at: Date.parse(f.created_at),
+        text: `${f.is_me ? "You" : f.display_name} checked in: ${f.habit_label}`, who: { id: f.user_id, name: f.display_name },
+      })) : [];
+      return { target: chat, title: s?.title ?? props.leagueName, subtitle: here ? `${week.members.length} members` : "League group chat",
+        seed: leagueChat, group: true, summary: s, extra, action: null };
+    }
+    if (t.kind === "dm") {
+      const userId = t.userId;
+      const s = chats.find((c) => c.kind === "dm" && c.other_id === userId) ?? null;
+      const f = friends.find((x) => x.user_id === userId);
+      const name = f?.display_name ?? s?.title ?? "Chat";
+      const inLeague = week.members.some((m) => m.user_id === userId);
+      const sent = week.social?.sent.includes(userId);
+      return { target: chat, title: name, subtitle: f?.leagues.join(" · ") ?? "No shared league", seed: userId, group: false, summary: s,
+        extra: f?.last_checkin === snapshot.today.date
+          ? [{ id: "today", from: "system", text: `${name} checked in today`, at: 0, kind: "system" as const, who: { id: userId, name } }] : [],
+        action: inLeague ? <button type="button" className={`pill-btn ${sent ? "on" : ""}`} disabled={sent || socialPending}
+          onClick={() => social("cheer", () => sendCheer(leagueId, userId))} aria-label={sent ? `High-five sent to ${name}` : `High-five ${name}`}>
+          <AppIcon name="hand" size={16} />{sent ? "Sent" : "High-five"}</button> : null };
+    }
+    return { target: chat, title: "Chat", subtitle: "", seed: "chat", group: false, summary: null, extra: [], action: null };
+  })();
+
   return <AvatarContext.Provider value={avatars}><div className="app" data-tab={tab}>
     {(pull > 0 || refreshing) && <div className="pull-indicator" role="status" aria-label={refreshing ? "Refreshing" : undefined}
       style={{ transform: `translateY(${refreshing ? 14 : Math.min(1, pull) * 14}px)`, opacity: refreshing ? 1 : Math.min(1, pull) }}>
@@ -290,10 +354,11 @@ export function AppShell(props: {
         garden={<GardenBanner states={pillars} garden={garden} onOpen={openGarden} />} />}
       {tab === "friends" && <FriendsTab leagueId={leagueId} leagueName={props.leagueName} me={me} friends={friends} week={week}
         today={snapshot.today.date} inviteUrl={props.inviteUrl} localDemo={props.localDemo} socialPending={socialPending} onSocial={social}
-        openChat={openChat} setOpenChat={setOpenChat} unread={activity?.unread ?? 0} onInbox={openInbox} />}
+        chats={chats} onOpenChat={setChat} unread={activity?.unread ?? 0} onInbox={openInbox} />}
       {tab === "league" && <LeagueTab leagueId={leagueId} leagueName={props.leagueName} timeZone={props.timeZone} createdBy={props.createdBy}
         me={me} week={week} feed={snapshot.feed} urls={snapshot.urls} today={snapshot.today.date} leagues={props.leagues} invite={props.invite}
-        socialPending={socialPending} onSocial={social} onMessage={(id) => { setOpenChat(id); go("friends"); }}
+        socialPending={socialPending} onSocial={social}
+        chat={chats.find((c) => c.kind === "league" && c.league_id === leagueId) ?? null} onOpenChat={setChat}
         onReact={react} onEmoji={emoji} pendingReact={pendingReact} habits={snapshot.today.habits} initialView={props.initialLeagueView} />}
       {tab === "stats" && <StatsTab leagueId={leagueId} today={snapshot.today.date} stats={stats} week={week} onStats={setStats} onError={showError} />}
       {tab === "profile" && <ProfileTab me={me} week={week} leagues={props.leagues} currentLeague={leagueId}
@@ -303,6 +368,9 @@ export function AppShell(props: {
 
     {gardenOpen && <Garden leagueId={leagueId} stats={stats} onStats={setStats} initial={garden} onGarden={setGarden} onClose={closeGarden}
       localDemo={props.localDemo} />}
+    {chatView && <ChatThread key={JSON.stringify(chatView.target)} target={chatView.target} title={chatView.title} subtitle={chatView.subtitle}
+      seed={chatView.seed} group={chatView.group} summary={chatView.summary} localDemo={props.localDemo} extra={chatView.extra}
+      action={chatView.action} onClose={closeChat} onChanged={loadChats} />}
 
     <div className="toast-area" aria-live="polite">
       {toast && <p className={`toast ${toast.tone}`} role={toast.tone === "bad" ? "alert" : "status"}>{toast.text}</p>}
@@ -314,7 +382,8 @@ export function AppShell(props: {
       {TABS.map((t) => <button key={t.id} type="button" className={`nav-item ${t.id === "tasks" ? "nav-center" : ""} ${tab === t.id ? "on" : ""}`}
         aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>
         <span className="nav-icon"><AppIcon name={t.icon} size={t.id === "tasks" ? 28 : 23} filled={tab === t.id && t.id !== "tasks"} />
-          {t.id === "tasks" && left > 0 && <span className="nav-badge" aria-label={`${left} left today`}>{left}</span>}</span>
+          {t.id === "tasks" && left > 0 && <span className="nav-badge" aria-label={`${left} left today`}>{left}</span>}
+          {t.id === "friends" && chatUnread > 0 && <span className="nav-badge" aria-label={`${chatUnread} new in chats`}>{chatUnread > 9 ? "9+" : chatUnread}</span>}</span>
         <span className="nav-label">{t.label}</span>
       </button>)}
     </nav>

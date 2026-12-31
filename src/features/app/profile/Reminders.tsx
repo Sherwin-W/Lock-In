@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getReminders, saveReminders, type ReminderSettings } from "@/features/reminders/actions";
+import { setMessagePush } from "@/features/messages/actions";
 import { currentSubscription, pushSupport, subscribe, type PushSupport } from "@/features/reminders/push";
 import { AppIcon } from "../ui";
 
@@ -18,6 +19,7 @@ export function RemindersSettings({ onSaved }: { onSaved: (summary: string) => v
   const [daily, setDaily] = useState(false);
   const [time, setTime] = useState("19:00");
   const [lastCall, setLastCall] = useState(false);
+  const [msgs, setMsgs] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ text: string; bad: boolean } | null>(null);
 
@@ -28,7 +30,9 @@ export function RemindersSettings({ onSaved }: { onSaved: (summary: string) => v
     void currentSubscription().then(async (sub) => {
       if (!sub) return;
       const r = await getReminders(sub.endpoint);
-      if (r.ok && r.data) { setDaily(!!r.data.remind_at); if (r.data.remind_at) setTime(r.data.remind_at); setLastCall(r.data.last_call); }
+      if (r.ok && r.data) {
+        setDaily(!!r.data.remind_at); if (r.data.remind_at) setTime(r.data.remind_at); setLastCall(r.data.last_call); setMsgs(!!r.data.messages);
+      }
     }).catch(() => {});
   }, []);
 
@@ -36,11 +40,14 @@ export function RemindersSettings({ onSaved }: { onSaved: (summary: string) => v
     setBusy(true); setStatus(null);
     const settings: ReminderSettings = { remind_at: daily ? time : null, last_call: lastCall };
     try {
-      const sub = daily || lastCall ? await subscribe() : await currentSubscription().then((s) => s && { endpoint: s.endpoint, p256dh: s.toJSON().keys?.p256dh ?? "", auth: s.toJSON().keys?.auth ?? "" });
+      const sub = daily || lastCall || msgs ? await subscribe() : await currentSubscription().then((s) => s && { endpoint: s.endpoint, p256dh: s.toJSON().keys?.p256dh ?? "", auth: s.toJSON().keys?.auth ?? "" });
       if (!sub) { setStatus({ text: "Reminders are off.", bad: false }); onSaved("Off"); return; }
-      const res = await saveReminders(sub, Intl.DateTimeFormat().resolvedOptions().timeZone, settings);
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const res = await saveReminders(sub, tz, settings);
       if (!res.ok) return setStatus({ text: res.error, bad: true });
-      const summary = describe(settings);
+      const m = await setMessagePush(sub, tz, msgs);
+      if (!m.ok) return setStatus({ text: m.error, bad: true });
+      const summary = describe({ ...settings, messages: msgs });
       setStatus({ text: summary === "Off" ? "Reminders are off." : `Saved. ${summary}.`, bad: false }); onSaved(summary);
     } catch (e) {
       if (e instanceof Error && e.message === "denied") { setSupport("denied"); return; }
@@ -66,13 +73,19 @@ export function RemindersSettings({ onSaved }: { onSaved: (summary: string) => v
         <small className="block muted-2">A nudge around 1 am if yesterday is still empty.</small></label>
       <button id="rem-last" type="button" role="switch" aria-checked={lastCall} className="switch" onClick={() => setLastCall(!lastCall)}><span /></button>
     </div>
-    <button type="button" className="btn-solid mt-4 w-full" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save reminders"}</button>
+    <div className="setting-row mt-3">
+      <span className="setting-icon"><AppIcon name="friends" size={18} /></span>
+      <label htmlFor="rem-msgs" className="min-w-0 flex-1">New messages
+        <small className="block muted-2">League chats and direct messages, except from people you blocked.</small></label>
+      <button id="rem-msgs" type="button" role="switch" aria-checked={msgs} className="switch" onClick={() => setMsgs(!msgs)}><span /></button>
+    </div>
+    <button type="button" className="btn-solid mt-4 w-full" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
     {status && <p className={`small mt-2 ${status.bad ? "form-error" : "muted-2"}`} role={status.bad ? "alert" : "status"}>{status.text}</p>}
   </div>;
 }
 
-export function describe(s: ReminderSettings) {
-  const parts = [s.remind_at && `Daily at ${formatTime(s.remind_at)}`, s.last_call && "last call"].filter(Boolean);
+export function describe(s: ReminderSettings & { messages?: boolean }) {
+  const parts = [s.remind_at && `Daily at ${formatTime(s.remind_at)}`, s.last_call && "last call", s.messages && "messages"].filter(Boolean);
   return parts.length ? parts.join(" + ") : "Off";
 }
 function formatTime(hhmm: string) {

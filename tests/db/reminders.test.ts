@@ -28,7 +28,7 @@ describe("reminders", () => {
   it("saves, reads and forgets a device's settings", async () => {
     expect(await call(alice, "select public.save_reminders($1,'key','auth','America/Phoenix','19:30',true)", [EP]))
       .toEqual({ remind_at: "19:30", last_call: true });
-    expect(await call(alice, "select public.my_reminders($1)", [EP])).toEqual({ remind_at: "19:30", last_call: true });
+    expect(await call(alice, "select public.my_reminders($1)", [EP])).toEqual({ remind_at: "19:30", last_call: true, messages: false });
     expect(await call(bob, "select public.my_reminders($1)", [EP])).toBeNull();
     await expect(call(alice, "select public.save_reminders('http://x','k','a','America/Phoenix','19:30',false)")).rejects.toThrow("invalid_subscription");
     await expect(call(alice, "select public.save_reminders($1,'k','a','Mars/Base','19:30',false)", [EP])).rejects.toThrow("invalid_time_zone");

@@ -13,8 +13,8 @@ import LeagueSkeleton from "@/components/LeagueSkeleton";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function LeagueContent({ id, name, timeZone, createdBy, userId, tab, leagueView, gardenOpen }: {
-  id: string; name: string; timeZone: string; createdBy: string; userId: string; tab: TabId; leagueView?: "wins"; gardenOpen: boolean;
+async function LeagueContent({ id, name, timeZone, createdBy, userId, tab, leagueView, chat, gardenOpen }: {
+  id: string; name: string; timeZone: string; createdBy: string; userId: string; tab: TabId; leagueView?: "wins"; chat: string | null; gardenOpen: boolean;
 }) {
   const client = await createClient();
   const [snap, stats, friends, leagues, profile, garden] = await Promise.all([
@@ -39,14 +39,14 @@ async function LeagueContent({ id, name, timeZone, createdBy, userId, tab, leagu
     initial={snapshot} initialStats={stats.data as MyStats} initialFriends={(friends.data ?? []) as Friend[]}
     leagues={(leagues.data ?? []).map((l) => ({ id: l.id as string, name: l.name as string }))}
     invite={isOwner ? <InviteCard leagueId={id} origin={origin} initialToken={token} /> : null}
-    inviteUrl={token ? `${origin}/invite/${token}` : null} localDemo={isLocalMode()} initialTab={tab} initialLeagueView={leagueView}
+    inviteUrl={token ? `${origin}/invite/${token}` : null} localDemo={isLocalMode()} initialTab={tab} initialLeagueView={leagueView} initialChat={chat}
     initialGarden={garden.error ? null : garden.data as Garden} gardenOpen={gardenOpen} />;
 }
 
 export default async function LeaguePage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; garden?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; chat?: string; garden?: string }>;
 }) {
-  const [{ id }, { tab, garden }] = await Promise.all([params, searchParams]);
+  const [{ id }, { tab, chat, garden }] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const client = await createClient();
   const { data: auth } = await client.auth.getUser();
@@ -57,6 +57,7 @@ export default async function LeaguePage({ params, searchParams }: {
   const initialTab = tab === "wins" ? "league" : (TAB_IDS as readonly string[]).includes(tab ?? "") ? tab as TabId : "tasks";
   return <Suspense fallback={<LeagueSkeleton />}>
     <LeagueContent id={id} name={league.name ?? "Your league"} timeZone={league.time_zone ?? "UTC"}
-      createdBy={league.created_by} userId={auth.user.id} tab={initialTab} leagueView={tab === "wins" ? "wins" : undefined} gardenOpen={garden === "open"} />
+      createdBy={league.created_by} userId={auth.user.id} tab={initialTab} leagueView={tab === "wins" ? "wins" : undefined}
+      chat={chat && UUID.test(chat) ? chat : null} gardenOpen={garden === "open"} />
   </Suspense>;
 }

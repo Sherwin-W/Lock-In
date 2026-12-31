@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useState } from "react";
 import { rotateInvite } from "./actions";
 import { Icon } from "@/components/Icon";
@@ -38,6 +39,6 @@ export function InviteCard({ leagueId, origin, initialToken }: { leagueId: strin
       <div className="invite-url"><input readOnly value={link} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} className="field" /></div>
     </>}
     <div className="invite-footer"><p role="status" className="muted">{message ?? "Only people with your link can join."}</p><button type="button" onClick={() => link ? setConfirmReset(true) : reset()} disabled={busy} className="text-button shrink-0">{link ? "Reset link" : "Create link"}</button></div>
-    {confirmReset && <div className="mt-3 rounded-xl bg-[#f4edf8] p-4"><p className="small">Reset this invite? The old link will stop working for new friends. Current members stay in your league.</p><div className="flex gap-2 mt-3"><button onClick={reset} disabled={busy} className="btn-primary">{busy ? "Resetting…" : "Reset invite"}</button><button onClick={() => setConfirmReset(false)} disabled={busy} className="btn-secondary">Keep link</button></div></div>}
+    {confirmReset && <div className="mt-3 rounded-xl bg-[#f4edf8] p-4"><p className="small">Reset this invite? The old link will stop working for new friends. Current members stay in your league.</p><div className="flex gap-2 mt-3"><BusyButton busy={busy} label="Resetting…" onClick={reset} disabled={busy} className="btn-primary">Reset invite</BusyButton><button onClick={() => setConfirmReset(false)} disabled={busy} className="btn-secondary">Keep link</button></div></div>}
   </section>;
 }

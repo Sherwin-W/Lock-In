@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useEffect, useState } from "react";
 import { getReminders, saveReminders, type ReminderSettings } from "@/features/reminders/actions";
 import { setMessagePush } from "@/features/messages/actions";
@@ -79,7 +80,7 @@ export function RemindersSettings({ onSaved }: { onSaved: (summary: string) => v
         <small className="block muted-2">League chats and direct messages, except from people you blocked.</small></label>
       <button id="rem-msgs" type="button" role="switch" aria-checked={msgs} className="switch" onClick={() => setMsgs(!msgs)}><span /></button>
     </div>
-    <button type="button" className="btn-solid mt-4 w-full" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+    <BusyButton busy={busy} label="Saving…" type="button" className="btn-solid mt-4 w-full" disabled={busy} onClick={save}>Save</BusyButton>
     {status && <p className={`small mt-2 ${status.bad ? "form-error" : "muted-2"}`} role={status.bad ? "alert" : "status"}>{status.text}</p>}
   </div>;
 }

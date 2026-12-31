@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { LinkBusy } from "@/components/LinkBusy";
 import { redirect } from "next/navigation";
@@ -17,6 +18,23 @@ export default async function HomePage() {
   const client = await createClient();
   const { user } = (await client.auth.getUser()).data;
   if (!user) redirect("/login");
+  return <Suspense fallback={<HomeSkeleton />}><Home user={user} /></Suspense>;
+}
+
+/** The home page's shape while the leagues load. */
+function HomeSkeleton() {
+  return <div role="status" aria-busy="true"><span className="sr-only">Loading your leagues…</span>
+    <div className="page-heading" aria-hidden><div><div className="skeleton" style={{ width: 150, height: 12 }} /><div className="skeleton" style={{ width: 220, height: 38, margin: "10px 0 12px" }} /><div className="skeleton" style={{ width: 260, height: 14 }} /></div></div>
+    <div className="dashboard-grid" aria-hidden><div className="stack">
+      <div className="skeleton" style={{ width: 130, height: 24 }} />
+      <div className="league-list">{[0, 1].map((i) => <div key={i} className="card" style={{ minHeight: 170 }}><div className="league-link-top">
+        <div className="skeleton" style={{ width: 64, height: 64 }} /><div className="flex-1"><div className="skeleton" style={{ width: "60%", height: 20 }} /><div className="skeleton mt-2" style={{ width: "40%", height: 12 }} /></div></div></div>)}</div>
+    </div></div>
+  </div>;
+}
+
+async function Home({ user }: { user: { id: string } }) {
+  const client = await createClient();
   const [{ data: leagues }, { data: profile }, avatars] = await Promise.all([
     client.from("leagues").select("id, name, time_zone").order("created_at", { ascending: false }),
     client.from("profiles").select("display_name").maybeSingle(),

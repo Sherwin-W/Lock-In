@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useState } from "react";
 import { Avatar } from "@/features/avatar/Avatar";
 import { Icon } from "@/components/Icon";
@@ -35,7 +36,7 @@ export function PlanCard({ leagueId, today, timeZone, social, pending, onAction 
       }}>
         <label className="block"><span className="label">What will you do?</span><select name="habit" className="field">{today.habits.map((habit) => <option key={habit.habit_id} value={habit.habit_id}>{habit.label}</option>)}</select></label>
         <label className="block"><span className="label">When? ({timeZone.replaceAll("_", " ")})</span><input type="datetime-local" name="when" required min={`${today.date}T00:00`} className="field" /></label>
-        <button type="submit" className="btn-primary w-full" disabled={pending}>{pending ? "Saving…" : "Set our plan"}</button>
+        <BusyButton busy={pending} label="Saving…" type="submit" className="btn-primary w-full" disabled={pending}>Set our plan</BusyButton>
       </form>
     </details>}
   </div>;

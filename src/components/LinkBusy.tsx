@@ -1,9 +1,17 @@
 "use client";
 
+import { useEffect } from "react";
 import { useLinkStatus } from "next/link";
+import { beginNavigation } from "./nav-progress";
 
-/** Put inside a <Link>: a thin bar at the top of the screen while its page is on the way. */
+/** Put inside a <Link>: runs the bar at the top of the screen while its page is on the way. Draws nothing itself. */
 export function LinkBusy() {
   const { pending } = useLinkStatus();
-  return pending ? <span className="link-busy" role="status"><span className="sr-only">Loading…</span></span> : null;
+  useNavigationBusy(pending);
+  return null;
+}
+
+/** The same for page changes made in code. Leaving the screen also ends it. */
+export function useNavigationBusy(pending: boolean) {
+  useEffect(() => { if (pending) return beginNavigation(); }, [pending]);
 }

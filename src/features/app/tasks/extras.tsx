@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useState } from "react";
 import { AppIcon, useDeviceState } from "../ui";
 
@@ -16,7 +17,7 @@ export function CaptionField({ initial, onSave }: { initial: string | null; onSa
   }}>
     <label className="min-w-0 flex-1"><span className="label">Caption <span className="muted-2">(optional)</span></span>
       <input className="field" value={value} maxLength={80} placeholder="5k in 24 min, new PR" onChange={(e) => { setValue(e.target.value); setSaved(false); }} /></label>
-    <button type="submit" className="pill-btn accent" disabled={busy || !changed}>{busy ? "Saving…" : "Save"}</button>
+    <BusyButton busy={busy} label="Saving…" type="submit" className="pill-btn accent" disabled={busy || !changed}>Save</BusyButton>
     <span className="sr-only" role="status">{saved ? "Caption saved" : ""}</span>
     {saved && <span className="caption-saved" aria-hidden><AppIcon name="check" size={16} /></span>}
   </form>;

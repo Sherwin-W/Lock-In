@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useActionState } from "react";
 import { joinLeague, type FormState } from "./actions";
 
@@ -12,9 +13,9 @@ export function JoinButton({ token }: { token: string }) {
           {state.error}
         </p>
       )}
-      <button type="submit" disabled={pending} className="btn-primary w-full">
-        {pending ? "Joining…" : "Join league"}
-      </button>
+      <BusyButton busy={pending} label="Joining…" type="submit" disabled={pending} className="btn-primary w-full">
+        Join league
+      </BusyButton>
     </form>
   );
 }

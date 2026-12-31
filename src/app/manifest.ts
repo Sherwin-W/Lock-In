@@ -10,6 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
+    // Honoured by installed Android apps. iPhones ignore it (see PhoneViewport).
+    orientation: "portrait",
     background_color: "#f6f5f0",
     theme_color: "#f6f5f0",
     icons: [

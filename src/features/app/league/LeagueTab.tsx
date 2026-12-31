@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useState } from "react";
 import Link from "next/link";
 import { LinkBusy } from "@/components/LinkBusy";
@@ -254,7 +255,7 @@ function ManageLeague({ leagueId, leagueName, members, onDone }: {
             {target && <Avatar name={target.display_name} seed={target.user_id} size={40} />}
             <p className="small mt-2"><strong>{target?.display_name}</strong> becomes the host. Only they can invite people, manage or delete the league after this.</p>
             <div className="flex gap-2 mt-2">
-              <button type="button" className="btn-solid flex-1" disabled={!!busy} onClick={transfer}>{busy === "transfer" ? "Transferring…" : "Yes, transfer"}</button>
+              <BusyButton busy={busy === "transfer"} label="Transferring…" type="button" className="btn-solid flex-1" disabled={!!busy} onClick={transfer}>Yes, transfer</BusyButton>
               <button type="button" className="btn-ghost flex-1" disabled={!!busy} onClick={() => setConfirmTransfer(false)}>Cancel</button>
             </div>
           </div>}
@@ -268,8 +269,8 @@ function ManageLeague({ leagueId, leagueName, members, onDone }: {
         {members.length > 0 && <p className="small advise"><AppIcon name="info" size={14} /> We advise transferring instead, so your friends keep their progress.</p>}
         <label className="block mt-3"><span className="label">Type <strong>{leagueName}</strong> to confirm</span>
           <input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
-        <button type="button" className="btn-ghost danger mt-3" disabled={!!busy || typed.trim().toLowerCase() !== leagueName.trim().toLowerCase()} onClick={remove}>
-          {busy === "delete" ? "Deleting…" : "Delete league for everyone"}</button>
+        <BusyButton busy={busy === "delete"} label="Deleting…" type="button" className="btn-ghost danger mt-3" disabled={!!busy || typed.trim().toLowerCase() !== leagueName.trim().toLowerCase()} onClick={remove}>
+          Delete league for everyone</BusyButton>
       </section>}
     {error && <p role="alert" className="form-error mt-3">{error}</p>}
   </div>;
@@ -291,7 +292,7 @@ function LeaveLeague({ leagueId, leagueName, onCancel }: { leagueId: string; lea
   return <div>
     <p className="small">You&apos;ll stop seeing {leagueName}, and your check-ins, photos and points in it are deleted. You can come back with a new invite, starting fresh.</p>
     <div className="flex gap-2 mt-4">
-      <button type="button" className="btn-ghost danger flex-1" disabled={busy} onClick={leave}>{busy ? "Leaving…" : "Leave league"}</button>
+      <BusyButton busy={busy} label="Leaving…" type="button" className="btn-ghost danger flex-1" disabled={busy} onClick={leave}>Leave league</BusyButton>
       <button type="button" className="btn-ghost flex-1" disabled={busy} onClick={onCancel}>Stay</button>
     </div>
     {error && <p role="alert" className="form-error mt-3">{error}</p>}
@@ -315,7 +316,7 @@ function RemoveMember({ leagueId, member, onDone }: { leagueId: string; member: 
       <p className="small min-w-0">{member.display_name}&apos;s check-ins and photos in this league are deleted, and they stop seeing it.</p></div>
     <p className="small advise mt-3"><AppIcon name="link" size={14} /> Your invite link changes too, so the old one stops working. Share the new one with anyone still on their way.</p>
     <div className="flex gap-2 mt-4">
-      <button type="button" className="btn-ghost danger flex-1" disabled={busy} onClick={remove}>{busy ? "Removing…" : `Remove ${member.display_name}`}</button>
+      <BusyButton busy={busy} label="Removing…" type="button" className="btn-ghost danger flex-1" disabled={busy} onClick={remove}>{`Remove ${member.display_name}`}</BusyButton>
       <button type="button" className="btn-ghost flex-1" disabled={busy} onClick={onDone}>Cancel</button>
     </div>
     {error && <p role="alert" className="form-error mt-3">{error}</p>}

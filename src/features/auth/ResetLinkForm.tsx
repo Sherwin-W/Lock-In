@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import Link from "next/link";
 import { useActionState } from "react";
 import { openResetLink, type ResetLinkState } from "./actions";
@@ -15,9 +16,9 @@ export function ResetLinkForm({ tokenHash }: { tokenHash: string }) {
           {state.error}
         </p>
       )}
-      <button type="submit" disabled={pending} className="btn-primary w-full">
-        {pending ? "Working…" : "Choose a new password"}
-      </button>
+      <BusyButton busy={pending} label="Working…" type="submit" disabled={pending} className="btn-primary w-full">
+        Choose a new password
+      </BusyButton>
       {state.error && (
         <Link href="/login" className="btn-secondary w-full">
           Go to sign in

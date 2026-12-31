@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useActionState, useState } from "react";
 import { authenticate, type AuthState } from "./actions";
 import { PasswordField } from "./PasswordField";
@@ -70,9 +71,9 @@ export function LoginForm({ next }: { next: string }) {
           {shown.notice}
         </p>
       )}
-      <button type="submit" name="intent" value={mode} disabled={pending} className="btn-primary w-full">
-        {pending ? "Working…" : SUBMIT[mode]}
-      </button>
+      <BusyButton busy={pending} label="Working…" type="submit" name="intent" value={mode} disabled={pending} className="btn-primary w-full">
+        {SUBMIT[mode]}
+      </BusyButton>
       {mode === "signin" && (
         <button type="button" onClick={() => show("forgot")} className={LINK}>
           Forgot password?

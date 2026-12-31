@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon, Overlay, Sheet, type IconName } from "@/features/app/ui";
 import { manualPlatform } from "@/features/pwa/platform";
@@ -121,7 +122,7 @@ export function ProfilePhoto({ me, size = 84, onChange }: {
       <p className="small muted-2 mb-4">Friends will see your initial and color instead.</p>
       {error && <p role="alert" className="form-error mb-3">{error}</p>}
       <div className="photo-menu">
-        <button type="button" className="btn-ghost danger" disabled={busy} onClick={remove}>{busy ? "Removing…" : "Remove picture"}</button>
+        <BusyButton busy={busy} label="Removing…" type="button" className="btn-ghost danger" disabled={busy} onClick={remove}>Remove picture</BusyButton>
         <button type="button" className="btn-ghost" disabled={busy} onClick={close}>Keep it</button>
       </div>
     </Sheet>

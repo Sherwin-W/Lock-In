@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { LinkBusy } from "@/components/LinkBusy";
+import { NavProgress } from "@/components/NavProgress";
+import { PhoneViewport } from "@/features/pwa/PhoneViewport";
 import "./globals.css";
 import "./app.css";
 import "./garden.css";
@@ -48,5 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <InstallPrompt />
     </main>
     <UpdateNotice />
+    <PhoneViewport />
+    <NavProgress />
   </body></html>;
 }

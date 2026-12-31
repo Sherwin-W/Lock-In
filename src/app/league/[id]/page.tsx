@@ -57,7 +57,7 @@ export default async function LeaguePage({ params, searchParams }: {
   if (!league || !auth.user) notFound();
   // ?tab=wins (old links) opens League's Wins section.
   const initialTab = tab === "wins" ? "league" : (TAB_IDS as readonly string[]).includes(tab ?? "") ? tab as TabId : "tasks";
-  return <Suspense fallback={<LeagueSkeleton />}>
+  return <Suspense fallback={<LeagueSkeleton tab={initialTab} />}>
     <LeagueContent id={id} name={league.name ?? "Your league"} timeZone={league.time_zone ?? "UTC"}
       createdBy={league.created_by} userId={auth.user.id} tab={initialTab} leagueView={tab === "wins" ? "wins" : undefined}
       chat={chat && UUID.test(chat) ? chat : null} gardenOpen={garden === "open"} />

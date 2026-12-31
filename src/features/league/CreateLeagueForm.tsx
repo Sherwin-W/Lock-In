@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { createLeague, type FormState } from "./actions";
 import { HABIT_PRESETS, MAX_HABITS } from "./presets";
@@ -115,9 +116,9 @@ export function CreateLeagueForm() {
           {state.error}
         </p>
       )}
-      <button type="submit" disabled={pending || selected.length === 0} className="btn-primary w-full">
-        {pending ? "Creating…" : "Create league"}
-      </button>
+      <BusyButton busy={pending} label="Creating…" type="submit" disabled={pending || selected.length === 0} className="btn-primary w-full">
+        Create league
+      </BusyButton>
     </form>
   );
 }

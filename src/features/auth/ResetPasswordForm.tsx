@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import Link from "next/link";
 import { useActionState } from "react";
 import { updatePassword, type AuthState } from "./actions";
@@ -31,9 +32,9 @@ export function ResetPasswordForm({ email }: { email: string }) {
           {state.error}
         </p>
       )}
-      <button type="submit" disabled={pending} className="btn-primary w-full">
-        {pending ? "Saving…" : "Save new password"}
-      </button>
+      <BusyButton busy={pending} label="Saving…" type="submit" disabled={pending} className="btn-primary w-full">
+        Save new password
+      </BusyButton>
     </form>
   );
 }

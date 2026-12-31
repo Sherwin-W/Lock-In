@@ -1,5 +1,6 @@
 "use client";
 
+import { BusyButton } from "@/components/BusyButton";
 import { useEffect, useState } from "react";
 import { LP_PER_CHECKIN } from "@/features/progression/ranks";
 import { getWeekRecap } from "../data";
@@ -59,7 +60,7 @@ export function WeekRecapCard({ leagueId, today }: { leagueId: string; today: st
         <li key={d.date} aria-label={`${shortDate(d.date)}: ${d.points}`}><span style={{ height: `${Math.max(6, (d.points / max) * 100)}%` }} className={d.points ? "on" : ""} /><small aria-hidden>{DAY[i]}</small></li>)}</ol>
     </div>
     <p className="small">{recap.active_days} active {recap.active_days === 1 ? "day" : "days"} · {recap.perfect_days} perfect · {headline}</p>
-    <button type="button" className="pill-btn mt-2" disabled={sharing} onClick={share}><AppIcon name="share" size={16} />{sharing ? "Making image…" : "Share"}</button>
+    <BusyButton busy={sharing} label="Making image…" type="button" className="pill-btn mt-2" disabled={sharing} onClick={share}><AppIcon name="share" size={16} />Share</BusyButton>
   </section>;
 }
 

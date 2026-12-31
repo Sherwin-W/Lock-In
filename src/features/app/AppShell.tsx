@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RankCrest } from "@/components/RankCrest";
 import { submitCheckin, undoCheckin } from "@/features/checkin/actions";
 import { prepareProof, ProofError, proofFormData } from "@/features/checkin/photo";
@@ -17,6 +18,10 @@ import { FriendsTab } from "./friends/FriendsTab";
 import { LeagueTab, type LeagueView } from "./league/LeagueTab";
 import { ProfileTab } from "./profile/ProfileTab";
 import { StatsTab } from "./stats/StatsTab";
+import { pillarStates } from "./stats/pillars";
+import { getGarden } from "@/features/garden/actions";
+import { GardenBanner } from "@/features/garden/GardenBanner";
+import type { Garden as GardenData } from "@/features/garden/types";
 import { TasksTab } from "./tasks/TasksTab";
 import { AppIcon, type IconName } from "./ui";
 import type { Activity, Friend, LeagueSummary, MyStats, TabId } from "./types";
@@ -26,6 +31,9 @@ import { getChats } from "@/features/messages/actions";
 import type { ChatSummary, ChatTarget } from "@/features/messages/types";
 import { sendCheer } from "@/features/progression/social-actions";
 import { ChatThread, type ChatMessage } from "./friends/ChatThread";
+
+// The garden is its own download, fetched when someone first opens it.
+const Garden = dynamic(() => import("@/features/garden/Garden"), { ssr: false, loading: () => <div className="garden" role="status" aria-label="Opening your garden" /> });
 
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: "friends", label: "Friends", icon: "friends" },
@@ -39,6 +47,7 @@ export function AppShell(props: {
   leagueId: string; leagueName: string; timeZone: string; createdBy: string; me: { id: string; name: string };
   initial: LeagueSnapshot; initialStats: MyStats; initialFriends: Friend[]; leagues: LeagueSummary[];
   invite: React.ReactNode; inviteUrl: string | null; localDemo: boolean; initialTab: TabId; initialLeagueView?: LeagueView;
+  initialGarden: GardenData | null; gardenOpen: boolean;
   /** Open this conversation on load (from a notification). */
   initialChat?: string | null;
 }) {
@@ -60,8 +69,12 @@ export function AppShell(props: {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [burst, setBurst] = useState<Burst | null>(null);
   const [restBusy, setRestBusy] = useState(false);
+  const [garden, setGarden] = useState(props.initialGarden);
+  const [gardenOpen, setGardenOpen] = useState(props.gardenOpen);
+  const pillars = useMemo(() => pillarStates(stats), [stats]);
   const busy = useRef(false);
   const revision = useRef(0);
+  const openedHere = useRef(false);
   const week = snapshot.week;
   const myPoints = week.members.find((m) => m.is_me)?.points ?? 0;
   const left = snapshot.today.habits.filter((h) => !h.completed).length;
@@ -77,6 +90,34 @@ export function AppShell(props: {
     window.history.replaceState(window.history.state, "", url);
     window.scrollTo({ top: 0 });
   }, []);
+
+  // The garden opens over Tasks, which stays as it was. It has its own history
+  // entry, so the phone's back gesture closes it too.
+  const openGarden = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("garden", "open");
+    window.history.pushState(window.history.state, "", url);
+    openedHere.current = true;
+    setGardenOpen(true);
+  }, []);
+  const closeGarden = useCallback(() => {
+    if (openedHere.current) { window.history.back(); return; }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("garden");
+    window.history.replaceState(window.history.state, "", url);
+    setGardenOpen(false);
+  }, []);
+  useEffect(() => {
+    const onPop = () => { openedHere.current = false; setGardenOpen(new URL(window.location.href).searchParams.get("garden") === "open"); };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  // Back on Tasks: the little window shows what just happened in the garden.
+  const wasOpen = useRef(gardenOpen);
+  useEffect(() => {
+    if (wasOpen.current && !gardenOpen) void getGarden(leagueId).then((r) => { if (r.ok) setGarden(r.data); }).catch(() => {});
+    wasOpen.current = gardenOpen;
+  }, [gardenOpen, leagueId]);
 
   // Keep the snapshot fresh (same cadence as before: 20s, focus, online).
   const refresh = useCallback(async () => {
@@ -309,7 +350,8 @@ export function AppShell(props: {
       {tab === "tasks" && <TasksTab leagueId={leagueId} today={snapshot.today} week={week} feed={snapshot.feed} urls={snapshot.urls}
         timeZone={props.timeZone} pendingId={pendingId} socialPending={socialPending} localDemo={props.localDemo} onToggle={toggle} onSocial={social}
         rest={{ today: !!stats.rest_today, left: stats.rest_left ?? 2 }} restBusy={restBusy} onRest={rest} onCaption={caption}
-        unread={activity?.unread ?? 0} onInbox={openInbox} />}
+        unread={activity?.unread ?? 0} onInbox={openInbox}
+        garden={<GardenBanner states={pillars} garden={garden} onOpen={openGarden} />} />}
       {tab === "friends" && <FriendsTab leagueId={leagueId} leagueName={props.leagueName} me={me} friends={friends} week={week}
         today={snapshot.today.date} inviteUrl={props.inviteUrl} localDemo={props.localDemo} socialPending={socialPending} onSocial={social}
         chats={chats} onOpenChat={setChat} unread={activity?.unread ?? 0} onInbox={openInbox} />}
@@ -324,6 +366,8 @@ export function AppShell(props: {
         onPicture={(picture) => { revision.current += 1; setAvatar(me.id, picture); }} onError={showError} />}
     </div>
 
+    {gardenOpen && <Garden leagueId={leagueId} stats={stats} onStats={setStats} initial={garden} onGarden={setGarden} onClose={closeGarden}
+      localDemo={props.localDemo} />}
     {chatView && <ChatThread key={JSON.stringify(chatView.target)} target={chatView.target} title={chatView.title} subtitle={chatView.subtitle}
       seed={chatView.seed} group={chatView.group} summary={chatView.summary} localDemo={props.localDemo} extra={chatView.extra}
       action={chatView.action} onClose={closeChat} onChanged={loadChats} />}

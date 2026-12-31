@@ -60,6 +60,9 @@ const MESSAGES: Record<string, string> = {
   avatar_remove_failed: "Couldn't remove your picture. Please try again.",
   offline: "You're offline. Reconnect, then try again.",
   connection_lost: "The connection dropped. Check your internet and try again.",
+  // garden
+  pet_not_hatched: "This one is still an egg. It hatches as you check in.",
+  invalid_garden_action: "That isn't something your pets can do.",
   // challenges
   invalid_checkin: "That check-in isn't available.",
   invalid_challenge: "That vote isn't available.",

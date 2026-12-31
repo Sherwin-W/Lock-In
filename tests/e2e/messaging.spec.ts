@@ -50,8 +50,7 @@ test("league chat and direct messages between two people", async ({ browser }) =
     await expect(ben.getByRole("heading", { name: "Tasks" })).toBeVisible();
 
     // Ana posts in the league chat.
-    await ana.getByRole("tab", { name: /^Chat/ }).click();
-    await ana.locator(".chat-preview").click();
+    await ana.locator(".clan-actions").getByRole("button", { name: "Chat", exact: true }).click();
     await expect(ana.getByRole("dialog", { name: "Chat with Chat crew" })).toBeVisible();
     await say(ana, "Gym at 6 tonight?");
     await axe(ana, "league chat");
@@ -65,7 +64,7 @@ test("league chat and direct messages between two people", async ({ browser }) =
     await expect(ben.locator(".bubble").filter({ hasText: "Gym at 6 tonight?" })).toBeVisible();
     await say(ben, "I'm in 💪");
     // Ana sees it arrive while she has the chat open (local mode checks every few seconds).
-    await ana.locator(".chat-preview").click();
+    await ana.locator(".clan-actions").getByRole("button", { name: /^Chat/ }).click();
     await expect(ana.locator(".bubble").filter({ hasText: "I'm in 💪" })).toBeVisible({ timeout: 15_000 });
     await ana.getByRole("button", { name: "Back" }).click();
     await ben.getByRole("button", { name: "Back" }).click();

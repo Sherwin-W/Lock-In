@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { checkIn, nextTask } from "./checkin";
 import { test, expect, type Page } from "@playwright/test";
 
 // 1x1 PNG with no EXIF date, like a screenshot. Accepted while strict proof is off.
@@ -32,9 +33,7 @@ async function signin(page: Page, name: string, suffix: number, next: string) {
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
 }
 async function photo(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
-  const chooser = page.waitForEvent("filechooser");
-  await page.locator(".task:not(.task-done)").first().click();
-  await (await chooser).setFiles(file);
+  await checkIn(page, nextTask(page), file);
 }
 async function axe(page: Page) {
   const r = await new AxeBuilder({ page }).withTags(A11Y).analyze();
@@ -85,10 +84,9 @@ test("two friends: check-ins, thumbs, hexagons and privacy, chat, profile, host 
     await alice.getByRole("button", { name: "Undo this check-in" }).click();
     await expect(alice.locator(".task-done")).toHaveCount(1);
 
-    // Bob sees Alice's photo under League > Wins and gives it a thumbs up.
+    // Bob sees Alice's photo on the League page and gives it a thumbs up.
     await tab(bob, "League");
     await bob.reload();
-    await bob.getByRole("tab", { name: "Wins" }).click();
     const tile = bob.locator(".win-tile").first();
     await expect(tile.locator("img")).toBeVisible();
     await tile.click();
@@ -101,30 +99,28 @@ test("two friends: check-ins, thumbs, hexagons and privacy, chat, profile, host 
     // Alice sees the count on her own photo (and can't vote on it).
     await tab(alice, "League");
     await alice.reload();
-    await alice.getByRole("tab", { name: "Wins" }).click();
     await alice.locator(".win-tile").first().click();
     await expect(alice.getByLabel("1 thumbs up, 0 thumbs down from your league")).toBeVisible();
     await expect(alice.getByRole("button", { name: /Thumbs up/ })).toHaveCount(0);
     await alice.keyboard.press("Escape");
 
     // Bob opens Alice's hexagon from her member sheet; high-fives her.
-    await bob.getByRole("tab", { name: "Members" }).click();
-    await bob.locator(".member").filter({ hasText: "Alice" }).click();
-    await bob.getByRole("button", { name: "View hexagon" }).click();
+    await bob.locator(".member").filter({ hasText: "Alice" }).locator(".member-main").click();
+    await bob.getByRole("button", { name: "View full profile" }).click();
     await expect(bob.getByRole("group", { name: /Alice's pillars/ })).toBeVisible();
     await bob.keyboard.press("Escape");
-    await bob.locator(".member").filter({ hasText: "Alice" }).click();
-    await bob.getByRole("button", { name: "High-five", exact: true }).click();
-    await expect(bob.getByRole("button", { name: "High-five sent" })).toBeVisible();
+    await bob.locator(".member").filter({ hasText: "Alice" }).locator(".member-main").click();
+    await bob.getByRole("button", { name: "High-five Alice", exact: true }).click();
+    await expect(bob.getByRole("button", { name: "High-five sent to Alice" })).toBeVisible();
     await bob.keyboard.press("Escape");
 
     // Alice makes her hexagon private in Profile; Bob now sees that.
     await tab(alice, "Profile");
     await alice.getByRole("switch", { name: /Show my hexagon/ }).click();
     await expect(alice.getByRole("switch", { name: /Show my hexagon/ })).toHaveAttribute("aria-checked", "false");
-    await bob.locator(".member").filter({ hasText: "Alice" }).click();
-    await bob.getByRole("button", { name: "View hexagon" }).click();
+    await bob.locator(".member").filter({ hasText: "Alice" }).locator(".member-main").click();
     await expect(bob.getByText("Alice keeps their hexagon private.")).toBeVisible();
+    await expect(bob.getByRole("button", { name: "View full profile" })).toHaveCount(0);
     await bob.keyboard.press("Escape");
 
     // Friends + a real chat message that survives a reload.
@@ -201,7 +197,7 @@ for (const width of [320, 390, 768, 1440]) {
     await page.goto("/login");
     await page.getByRole("button", { name: "Try as Alex", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-    for (const [name, subs] of [["Tasks", ["Daily", "Weekly"]], ["Friends", ["Chats", "Quick Add"]], ["League", ["Members", "Wins", "Chat", "Ranks"]],
+    for (const [name, subs] of [["Tasks", ["Daily", "Weekly"]], ["Friends", ["Chats", "Quick Add"]], ["League", ["Overview", "Ranks"]],
       ["Stats", ["Hexagon", "Calendar", "Numbers"]], ["Profile", []]] as const) {
       await tab(page, name);
       for (const sub of subs.length ? subs : [null]) {

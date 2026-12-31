@@ -33,7 +33,7 @@ function asPhonePhoto(jpeg: File): File {
 }
 
 const mine = (page: Page) => page.getByRole("button", { name: /profile picture$/ });
-const myImg = (page: Page) => mine(page).locator("img");
+const myImg = (page: Page) => page.locator(".photo-button img");
 const editor = (page: Page) => page.getByRole("dialog", { name: "Move and zoom" });
 const tab = (page: Page, name: string) => page.getByRole("navigation", { name: "App sections" }).getByRole("button", { name }).click();
 
@@ -130,38 +130,40 @@ test("Alex and Sam: upload, see each other everywhere, replace, switch, remove",
 
     // Alex, looking for Sam.
     await tab(alex, "Friends");
-    await pictureOf(alex, '.chat-row:has([aria-label="Sam\'s profile"])', BLUE);
+    await pictureOf(alex, '.chat-row:has([aria-label="Sam\'s picture"])', BLUE);
     await alex.getByRole("button", { name: "Search friends" }).click();
     await alex.getByRole("textbox", { name: "Search friends" }).fill("sa");
-    await pictureOf(alex, '.chat-row:has([aria-label="Sam\'s profile"])', BLUE);
-    await alex.getByRole("button", { name: "Sam's profile" }).click();
+    await pictureOf(alex, '.chat-row:has([aria-label="Sam\'s picture"])', BLUE);
+    await alex.getByRole("button", { name: "Sam's picture" }).click();
+    await expect(alex.getByRole("dialog", { name: "Sam's profile picture" })).toBeVisible();
+    near(await colours(alex, ".avatar-large", [[0.5, 0.5]]), [BLUE]);
+    await alex.getByRole("button", { name: "View profile" }).click();
     await pictureOf(alex, ".friend-profile", BLUE);
-    await alex.getByRole("button", { name: "View hexagon" }).click();
+    await alex.getByRole("button", { name: "View full profile" }).click();
     await pictureOf(alex, ".sheet", BLUE);
     await alex.keyboard.press("Escape");
     // The league chat's preview can mention Sam too; pick his own row.
-    await alex.locator('.chat-row:has([aria-label="Sam\'s profile"]) .chat-main').click();
+    await alex.locator('.chat-row:has([aria-label="Sam\'s picture"]) .chat-main').click();
     await pictureOf(alex, ".chat-head", BLUE);
     await alex.getByRole("button", { name: "Back" }).click();
 
     await tab(alex, "League");
     await pictureOf(alex, '.member:has-text("Sam")', BLUE);
     await pictureOf(alex, '.member:has-text("Alex")', RED);
-    await expect(alex.locator('.member:has-text("Sam") .avatar-badge').getByRole("img", { name: /crest$/ })).toBeVisible();
-    await alex.locator(".member").filter({ hasText: "Sam" }).click();
+    await expect(alex.locator('.member:has-text("Sam")').getByRole("img", { name: /crest$/ })).toBeVisible();
+    await alex.locator(".member").filter({ hasText: "Sam" }).locator(".member-main").click();
     await pictureOf(alex, ".friend-profile", BLUE);
     await alex.keyboard.press("Escape");
     await alex.getByRole("tab", { name: "Ranks" }).click();
     await expect(alex.locator(".ladder-who .avatar-img")).toHaveCount(2);
-    await alex.getByRole("tab", { name: "Wins" }).click();
+    await alex.getByRole("tab", { name: "Overview" }).click();
     await pictureOf(alex, '.story:has-text("Sam")', BLUE);
     await pictureOf(alex, ".win-tile[aria-label^=\"Sam\"]", BLUE);
     await alex.locator(".win-tile[aria-label^=\"Sam\"]").first().click();
     await pictureOf(alex, ".viewer-top", BLUE);
     await alex.keyboard.press("Escape");
-    await alex.getByRole("tab", { name: "Chat" }).click();
-    await pictureOf(alex, '.activity li:has-text("You")', RED); // Sam's may be older than the few shown here
-    await alex.getByRole("button", { name: /open the group chat/ }).click();
+    await alex.locator(".clan-actions").getByRole("button", { name: /^Chat/ }).click();
+    await pictureOf(alex, '.chat-system:has-text("You")', RED);
     await pictureOf(alex, '.chat-system:has-text("Sam")', BLUE);
     await alex.getByRole("button", { name: "Back" }).click();
     await alex.goto("/demo/next-week");
@@ -391,8 +393,9 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]])
         await expect(editor(page)).toHaveCount(0);
         await mine(page).click();
         await check(`${theme}-menu`);
-        await page.getByRole("button", { name: "View Profile Picture" }).click();
-        await expect(page.getByRole("img", { name: "Your profile picture" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await page.locator(".photo-button").getByRole("button", { name: /'s picture$/ }).click();
+        await expect(page.getByRole("dialog", { name: /'s profile picture$/ }).getByRole("img")).toBeVisible();
         await check(`${theme}-view`);
         await page.keyboard.press("Escape");
         await mine(page).click();

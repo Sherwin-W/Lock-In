@@ -90,7 +90,8 @@ test("inbox items for this league go where they say", async ({ page }) => {
   await page.reload();
   await page.getByRole("button", { name: /^Activity/ }).click();
   await page.getByRole("link", { name: /Your Gym photo/ }).click();
-  await expect(page.getByRole("tab", { name: "Wins" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: /^Wins/ })).toBeInViewport();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 

@@ -17,7 +17,7 @@ npm run dev:local                   # http://127.0.0.1:3000 (use this exact addr
 
 Open the app and choose **Try as Alex** or **Try as Sam** to explore the sample league. Use **Switch to Sam/Alex** for quick role switching, or two browser profiles for independent sessions. You can also choose **New here? Create an account** with a made-up email and a password of at least 8 characters, create a league, and invite a second account. No environment file or Supabase keys are needed. Use the same hostname in both windows so the sessions and invite links behave consistently.
 
-To test photos, tap a task in **Tasks** and choose any image. While strict proof is off (the default, see below) any photo counts for today, including screenshots. No camera handy? Use **Get a sample photo** under the checklist.
+To test photos and videos, tap a task in **Tasks** and choose any image or a video of up to 15 seconds. While strict proof is off (the default, see below) any photo counts for today, including screenshots. No camera handy? Use **Get a sample photo** under the checklist.
 
 Try a review in the other friend's window: open the photo feed → **Challenge** → confirm. In a two-person league the other friend's vote decides immediately. Switch to the photo owner, choose **Appeal with more proof**, attach a new photo from the same day, then switch back and vote **Legit**. Rejected/appealing wins lose their LP and shared-day contribution; an upheld appeal restores both.
 
@@ -82,7 +82,7 @@ A league opens as a phone-style app with five tabs (`?tab=` keeps your place on 
 | Tab | What's there | Sub-pages |
 | --- | --- | --- |
 | **Friends** | Snapchat-style chat list: each of your leagues' group chats and a direct message with everyone who shares a league with you, with last message and unread counts (badge on the tab) | Chats · Quick Add (your add link, username search placeholder, sample suggestions in local mode) |
-| **League** | Clash Royale clan-style header: crest, League LP, members, today, duo-day quest, reset countdown; ⋯ menu to switch, join or start leagues, or **Leave** (members); host-only Invite and **Manage** (rename the league; add, rename or remove habits; transfer hosting, recommended; or delete the league after typing its name) | Members (tap for a profile, high-five, **View hexagon**; the host can **Remove from league**) · Wins (photo wall of the last 7 days, filter by friend, full-screen viewer with the caption, 👍/👎 "does this count?" and emoji reactions) · Chat (group chat with real check-in activity) · Ranks (crest ladder with who's where) |
+| **League** | Header: crest, League LP, members, today, duo-day quest, reset countdown, **Chat** (red unread count) and host-only **Invite**; ⋯ menu to switch, join or start leagues, or **Leave** (members); host-only **Manage** (rename the league; add, rename or remove habits; transfer hosting, recommended; or delete the league after typing its name) | Overview (members in this week's order, leaders and you in bigger leagues; then the last 7 days of wins as a photo grid, filtered by person, with a full-screen viewer) · Ranks (crest ladder with who's where) |
 | **Tasks** (centre) | Activity bell; first-run tips; last week's recap (Mon–Wed, shareable as an image); photo check-ins with confetti and a buzz (bigger for a perfect day); an optional caption from the check-in's sheet; undo; rest days; yesterday until 2 am; plan-together sheet | Daily · Weekly (quests derived from the week: show up 5 days, one perfect day, 3 duo days, check-in total) |
 | **Stats** | Your crest and week | Hexagon (six pillars; tap a pillar's name or its **i** to see which tasks grow it) · Calendar (month heatmap of your days and rest days; tap a day for its photos) · Numbers (all-time LP, streaks, days shared, high-fives, LP by week, per-habit totals) |
 | **Profile** | You, your crest and leagues | Settings: display name, your leagues, **Reminders**, **Privacy** (show my hexagon to league members), theme, and sign out (asks first) |
@@ -180,7 +180,7 @@ Tables (all RLS-enabled; `anon` has no access):
 | `challenges` | `checkin_id`, `round` 1–2, `opened_by`, `opened_at`, `closes_at`; unique per check-in and round | none |
 | `challenge_votes` | PK `(challenge_id, voter_id)`, `legit` | none, which keeps votes blind |
 
-Storage: private bucket `proofs` (JPEG, ≤3 MB), paths `<league_id>/<user_id>/<random>.jpg`. League members can read; you can upload only into your own folder of a league you're in; you can delete only your own files that no check-in references (so evidence under review can't be removed).
+Storage: private bucket `proofs` (JPEG or MP4, ≤5 MB; photos ≤3 MB and thumbnails ≤256 KB are enforced on check-in), paths `<league_id>/<user_id>/<random>.jpg|mp4` with the thumbnail beside it as `<random>-t.jpg`. League members can read; you can upload only into your own folder of a league you're in; you can delete only your own files that no check-in references (so evidence under review can't be removed).
 
 Storage: private bucket `avatars` (WebP or JPEG, ≤512 KB), paths `<user_id>/<random>.webp|jpg`, kept apart from `proofs`. See **Profile pictures** below.
 
@@ -238,6 +238,19 @@ All are `SECURITY DEFINER` with `search_path = ''`, `EXECUTE` granted only to `a
 The visual league experience uses `league_snapshot(league_id)` → `{today, week, feed}`. `week` includes valid weekly points, trust, daily activity, shared days, four prior weeks, personal best and social plans. `submit_checkin_snapshot` takes the same arguments as `submit_checkin` and returns the full snapshot atomically. `undo_checkin_snapshot` likewise wraps `undo_checkin`, returning the snapshot plus `removed_paths`. Server code adds authorized photo URLs. The legacy `set_checkin` and `set_checkin_snapshot` endpoints are removed; new check-ins always need photos.
 
 Existing check-ins made before the photo migration are preserved. The feed labels them as predating photo check-ins, including seeded demo history. New demo uploads go through the complete photo validation pipeline.
+
+### Photo and video proof
+
+1. **On the phone** (`src/features/media`): photos become a ≤1600px JPEG of about 200–500 KB. Videos become H.264/AAC MP4, at most 15 seconds, 720p, 30 fps and 5 MB, using the phone's own video hardware (WebCodecs) through [mediabunny](https://mediabunny.dev), downloaded only when someone picks a video. Both get a 400px square thumbnail. Location and other notes never leave the phone. Limits live in `limits.ts`.
+2. **Upload:** the server hands out two one-time Storage addresses (`startCheckin`) and the files go straight there, not through Vercel.
+3. **Check:** `finishCheckin` reads the stored files' own headers (`src/lib/proof-check.ts`): real type, size, codec, length and location. Refused, cancelled and failed uploads are deleted; anything left over is removed on a later check-in.
+4. **Record:** `submit_media_checkin_snapshot` applies the same rules as before (day, duplicates, strict proof). A member who skips the app and calls it directly also skips step 3's look inside the file, but not the folder, type, size, thumbnail or stated-length checks.
+
+`league_wins(p_league_id, p_user_id, p_before, p_before_id, p_limit)` returns the last 7 days, 24 at a time. The grid downloads thumbnails only; a photo or video is fetched when opened. Older photos have no thumbnail and use the photo itself.
+
+**Unread messages** come from a per-person, per-conversation position. `mark_chat_read_to(conversation, message)` moves it forward only, when the newest message is on screen.
+
+**Test data (local demo):** signed in as Alex or Sam, open **Test data** in the demo bar (`/demo/social`) for a 12-person league with about 90 wins, or 1, 5 or 120 unread messages. The pictures and clips are drawn by `scripts/demo-media.py`.
 
 Internal helpers (not executable by API roles): `local_date`, `week_start`, `require_user`, `standings_on(league, date)`, `app_now` (clock; tests replace it), `day_is_open`, `proof_taken_at`, `check_proof_upload`, `challenge_tally`, `checkin_state`, `league_trust`, `day_habits`, `member_league_tz`, `require_host`, `drop_member`, `check_habit_label`, `proof_emoji_summary`, `habit_is_active` (trigger), `showed_up`, `stats_for`. Storage policy helpers `proof_can_upload/read/delete` are executable by `authenticated` because policies run as the caller.
 

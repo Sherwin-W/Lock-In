@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { checkIn, nextTask } from "./checkin";
 import { test, expect, type Page } from "@playwright/test";
 
 const UNDATED_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -20,9 +21,7 @@ async function signup(page: Page, name: string, suffix: number) {
   await page.getByRole("button", { name: "Create account", exact: true }).click();
 }
 async function photo(page: Page) {
-  const chooser = page.waitForEvent("filechooser");
-  await page.locator(".task:not(.task-done)").first().click();
-  await (await chooser).setFiles({ name: "shot.png", mimeType: "image/png", buffer: UNDATED_PNG });
+  await checkIn(page, nextTask(page), { name: "shot.png", mimeType: "image/png", buffer: UNDATED_PNG });
 }
 async function axe(page: Page, label: string) {
   await page.waitForTimeout(350); // sheet entrance
@@ -106,7 +105,6 @@ test("host edits, captions, emojis, inbox, rest days, calendar, leaving and remo
 
     await tab(bob, "League");
     await bob.reload();
-    await bob.getByRole("tab", { name: "Wins" }).click();
     await bob.locator(".win-tile").first().click();
     const viewer = bob.getByRole("dialog", { name: /Alice's win/ });
     await expect(viewer.getByText("“New PR today”")).toBeVisible();
@@ -163,7 +161,7 @@ test("host edits, captions, emojis, inbox, rest days, calendar, leaving and remo
 
     await tab(alice, "League");
     await alice.reload();
-    await alice.locator(".member").filter({ hasText: "Bob" }).click();
+    await alice.locator(".member").filter({ hasText: "Bob" }).locator(".member-main").click();
     await alice.getByRole("button", { name: "Remove from league" }).click();
     await axe(alice, "remove sheet");
     await alice.getByRole("button", { name: "Remove Bob", exact: true }).click();

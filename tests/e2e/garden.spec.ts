@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { checkIn } from "./checkin";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 
 // The demo friends' gardens are reset before each test, through the same
@@ -211,9 +212,7 @@ test("eggs, hatching and evolving follow the hexagon", async ({ page }) => {
   const task = page.getByRole("button", { name: /^Make something/ });
   await expect(task).toBeVisible();
   if (!/done/.test((await task.getAttribute("aria-label"))!)) {
-    const chooser = page.waitForEvent("filechooser");
-    await task.click();
-    await (await chooser).setFiles({ name: "p.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
+    await checkIn(page, task, { name: "p.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
     await expect(page.getByRole("button", { name: "Make something, done" })).toBeVisible();
     const points = await lp.textContent();
     await enter(page);
@@ -228,7 +227,7 @@ test("eggs, hatching and evolving follow the hexagon", async ({ page }) => {
     // Leave the demo as it was.
     await page.getByRole("button", { name: "Make something, done" }).click();
     await page.getByRole("button", { name: "Undo this check-in" }).click();
-    await expect(page.getByRole("button", { name: "Make something, add a photo" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Make something, add a photo or video" })).toBeVisible();
   }
   await enter(page);
   await dev(page, "Hatch / evolve", /Growing/, "Mind");

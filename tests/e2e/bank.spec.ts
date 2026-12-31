@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { checkIn } from "./checkin";
 import { test, expect, type Page } from "@playwright/test";
 
 const UNDATED_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -46,9 +47,7 @@ test("pick habits from the task bank; Heart habits grow Heart", async ({ page })
   await expect(page.locator("button.task")).toHaveText([/Go to the gym/, /Text a friend/, /Group walk/, /Drink 8 glasses of water/]);
 
   // A Heart habit check-in grows Heart.
-  const chooser = page.waitForEvent("filechooser");
-  await page.locator("button.task").filter({ hasText: "Text a friend" }).click();
-  await (await chooser).setFiles({ name: "shot.png", mimeType: "image/png", buffer: UNDATED_PNG });
+  await checkIn(page, page.locator("button.task").filter({ hasText: "Text a friend" }), { name: "shot.png", mimeType: "image/png", buffer: UNDATED_PNG });
   await expect(page.locator(".task-done").filter({ hasText: "Text a friend" })).toBeVisible();
   await page.getByRole("navigation", { name: "App sections" }).getByRole("button", { name: "Stats" }).click();
   await expect(page.getByText("Strongest: Heart")).toBeVisible();

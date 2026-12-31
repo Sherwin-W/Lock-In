@@ -182,6 +182,7 @@ const procedures: Record<string, { args: string[]; rows?: boolean }> = {
   report_message: { args: ["p_message_id", "p_reason"] },
   set_message_push: { args: ["p_endpoint", "p_p256dh", "p_auth", "p_time_zone", "p_on"] },
   chat_landing: { args: ["p_conversation_id"] },
+  task_bank: { args: [] },
 
   league_social: { args: ["p_league_id"] },
   send_cheer: { args: ["p_league_id", "p_recipient_id"] },

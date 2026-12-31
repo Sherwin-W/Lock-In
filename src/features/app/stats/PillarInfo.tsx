@@ -42,4 +42,4 @@ export function PillarLegend({ states, onInfo }: { states: PillarState[]; onInfo
   </li>)}</ul>;
 }
 
-export const HABIT_PILLARS = PILLARS.filter((p) => p.id !== "heart" && p.id !== "grit") as { id: Exclude<PillarId, "heart" | "grit">; name: string }[];
+export const HABIT_PILLARS = PILLARS.filter((p) => p.id !== "grit") as { id: Exclude<PillarId, "grit">; name: string }[];

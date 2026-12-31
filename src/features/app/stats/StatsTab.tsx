@@ -33,9 +33,10 @@ export function StatsTab({ leagueId, today, stats, week, onStats, onError }: {
 
   async function move(habitId: string, pillar: string) {
     const before = stats;
-    const guess = guessPillar(stats.habits.find((h) => h.habit_id === habitId)?.label ?? "");
+    const habit = stats.habits.find((h) => h.habit_id === habitId);
+    const guess = habit?.default_pillar ?? guessPillar(habit?.label ?? "");
     const saved = pillar === guess ? null : pillar;
-    onStats({ ...stats, habits: stats.habits.map((h) => h.habit_id === habitId ? { ...h, pillar: saved as MyStats["habits"][number]["pillar"] } : h) });
+    onStats({ ...stats, habits: stats.habits.map((h) => h.habit_id === habitId ? { ...h, pillar: (saved ?? h.default_pillar ?? null) as MyStats["habits"][number]["pillar"] } : h) });
     const res = await setHabitPillar(habitId, saved);
     if (!res.ok) { onStats(before); onError(res.error); }
   }

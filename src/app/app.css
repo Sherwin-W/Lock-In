@@ -609,3 +609,21 @@ button.bubble:disabled { cursor: default; }
 .chat-unread { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 800; display: grid; place-items: center; flex-shrink: 0; }
 .chat-row.unread .chat-main strong { font-weight: 800; }
 .chat-row.unread .chat-main small { color: var(--ink); font-weight: 600; }
+
+/* ---- Task bank picker ------------------------------------------------------- */
+.bank-cats { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
+.bank-cat { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 36px; padding: 0 12px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 700; }
+.bank-cat[aria-selected="true"] { background: var(--cat-light); border-color: var(--cat); color: var(--cat-deep); }
+.bank-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cat); }
+.bank-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.bank-item { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 12px 6px 8px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14px; }
+.bank-item[aria-pressed="true"] { background: var(--cat-light); border-color: var(--cat); color: var(--cat-deep); font-weight: 700; }
+.bank-item:disabled { opacity: .55; }
+.bank-check { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--surface-2); color: var(--muted-c); }
+.bank-item[aria-pressed="true"] .bank-check { background: var(--cat); color: #fff; }
+.bank-pillar { font-size: 11px; font-weight: 700; color: var(--muted-c); }
+.bank-item[aria-pressed="true"] .bank-pillar { color: var(--cat-deep); }
+.bank-skel { display: block; height: 46px; border-radius: 14px; }
+.bank-open { display: inline-flex; align-items: center; gap: 6px; }
